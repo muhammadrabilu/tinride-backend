@@ -68,7 +68,11 @@ nano .env                   # DB_PASSWORD and JWT_SECRET: long random values, e.
 docker compose up -d --build
 ```
 
-Both containers restart on their own after a crash or a reboot.
+Both containers restart on their own after a crash or a reboot, as long as Docker itself starts at boot (Docker's
+installer sets this up; check with `systemctl is-enabled docker`, or turn it on with `sudo systemctl enable docker`).
+Only `docker compose down` or `stop` keeps them stopped.
+
+Without `.env`, or with `DB_PASSWORD` or `JWT_SECRET` empty, nothing starts: Compose says which setting is missing.
 
 **Update** to the latest code:
 
