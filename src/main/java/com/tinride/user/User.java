@@ -1,0 +1,70 @@
+package com.tinride.user;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+/** An account. The phone number is the login: there are no passwords, only codes sent to the number. */
+@Entity
+@Table(name = "users")
+@Getter
+@Setter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class User {
+
+    @Id
+    @GeneratedValue
+    private UUID id;
+
+    /** +2348031234567 */
+    @Column(nullable = false, unique = true, length = 20)
+    private String phoneNumber;
+
+    private String name;
+
+    private String email;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private UserRole role;
+
+    private String state;
+
+    private String localGovernment;
+
+    /** The buddy chosen on Profile (bear, rabbit, fox, panda, cat); null shows initials. */
+    private String avatar;
+
+    /** The uploaded photo's storage key (PhotoStorage); shown instead of the buddy. Null for none. */
+    private String profileImageKey;
+
+    /**
+     * False until the first code is entered. Sign up creates the account before that, so an unverified one can be
+     * signed up again (someone typed the wrong number, or gave up) instead of blocking the number.
+     */
+    @Column(nullable = false)
+    private boolean verified;
+
+    @CreationTimestamp
+    private Instant createdAt;
+
+    @UpdateTimestamp
+    private Instant updatedAt;
+
+    public User(String phoneNumber, UserRole role) {
+        this.phoneNumber = phoneNumber;
+        this.role = role;
+    }
+}
