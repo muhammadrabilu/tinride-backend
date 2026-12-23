@@ -1,0 +1,106 @@
+# Tin Ride backend
+
+Spring Boot 4 (Java 21) API for the Tin Ride apps, with PostgreSQL. Docker Compose runs both, the same way on your
+computer and on a VM.
+
+## Run it locally
+
+Needs Docker (Docker Desktop on a Mac).
+
+```sh
+cp .env.example .env        # then set DB_PASSWORD and JWT_SECRET (openssl rand -hex 32)
+docker compose up -d --build
+docker compose logs -f app  # wait for "Started TinrideApplication"
+```
+
+The API is on http://localhost:8080 (`APP_PORT` in `.env`), the database on `localhost:5432` for a client such as
+DBeaver or `psql` (user and password from `.env`).
+
+Stop it with `docker compose down`. The database is kept in the `db-data` volume; `docker compose down -v` deletes
+it and starts empty next time.
+
+### From the IDE instead
+
+Start only the database, then run `TinrideApplication` from IntelliJ, or with Maven:
+
+```sh
+docker compose up -d db
+./mvnw spring-boot:run
+```
+
+The app reads `.env` from the project folder, so it needs no environment variables. If it can't log in to the
+database, Hibernate reports "Unable to determine Dialect": check the database is running and `.env` has the password
+it was created with.
+
+## Logging in
+
+Sign up and login are by a code sent to the phone number (`POST /auth/register`, `/auth/login`, `/auth/validate-otp`,
+`/auth/refresh`, `/auth/logout`; the contract is `docs/api/auth.md` in the app repo). Every other endpoint needs the
+access token from `/auth/validate-otp` as `Authorization: Bearer <token>`.
+
+**No SMS provider yet:** codes are written to the log instead of being sent. To log in from the app, read the code:
+
+```sh
+docker compose logs app | grep "Login code"
+```
+
+Anyone who can read the log can log in as anyone, so add an SMS provider (an `OtpSender`) before real users.
+
+**Admin account:** admins can't sign up in the apps. Put a number in `ADMIN_PHONE` in `.env`; it becomes an admin
+account the next time the app starts, and logs in to the admin app with a code like everyone else.
+
+**Profile photos** are kept in the `photos` Docker volume (in `data/photos` when run from IntelliJ) and served at
+`/media/profile/...`. The links point at `PUBLIC_BASE_URL`: set it to `http://<this computer's IP>:8080` to test on
+phones, and to the public address (e.g. `https://api.tinride.com`) on the server.
+
+API docs while it runs: http://localhost:8080/doc
+
+## Deploy on a VM
+
+On a Linux VM with Docker and the Compose plugin installed
+([Docker's install guide](https://docs.docker.com/engine/install/)):
+
+```sh
+git clone git@github.com:muhammadrabilu/tinride-backend.git
+cd tinride-backend
+cp .env.example .env
+nano .env                   # DB_PASSWORD and JWT_SECRET: long random values, e.g. from: openssl rand -hex 32
+docker compose up -d --build
+```
+
+Both containers restart on their own after a crash or a reboot.
+
+**Update** to the latest code:
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+**Firewall:** open only the API port (8080, or put a reverse proxy such as Caddy or Nginx in front for HTTPS on 443).
+The database listens on 127.0.0.1 only, so it can't be reached from outside the VM.
+
+**Back up the database:**
+
+```sh
+docker compose exec db pg_dump -U tinride tinride > backup-$(date +%F).sql
+docker compose run --rm -v "$PWD":/backup --entrypoint tar app czf /backup/photos-$(date +%F).tgz -C /app/data photos
+```
+
+## Settings (`.env`)
+
+| Name | What it is | Default |
+|------|------------|---------|
+| `DB_NAME`, `DB_USER` | Database and user, created on first start | `tinride` |
+| `DB_PASSWORD` | Database password (required) | — |
+| `DB_PORT` | Database port for clients on this machine | `5432` |
+| `APP_PORT` | Port the API listens on | `8080` |
+| `JPA_DDL_AUTO` | `update` creates and alters tables from the entities; use `validate` once migrations are in place | `update` |
+| `SPRING_PROFILES_ACTIVE` | Spring profiles, e.g. `prod` | none |
+| `JWT_SECRET` | Signs login tokens (required, 32+ characters). Changing it logs everyone out | — |
+| `ADMIN_PHONE` | Becomes an admin account at start-up | none |
+| `PUBLIC_BASE_URL` | How phones reach this server, for photo links | `http://localhost:8080` |
+| `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL` | How long a token works before a refresh, and how long a login lasts | `15m`, `30d` |
+
+Changing `DB_PASSWORD` after the first start doesn't change the existing database's password: change it in
+PostgreSQL too, or start a new volume.
