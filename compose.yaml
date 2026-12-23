@@ -1,0 +1,46 @@
+# Tin Ride backend and its database. Settings come from .env (copy .env.example); see README.md.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-tinride}
+      POSTGRES_USER: ${DB_USER:-tinride}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    # Only this machine can reach the database (for a local client); it isn't open to the internet on a VM
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    image: tinride-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME:-tinride}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-tinride}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: ${JPA_DDL_AUTO:-update}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -hex 32)}
+      ADMIN_PHONE: ${ADMIN_PHONE:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      PHOTOS_DIR: /app/data/photos
+    volumes:
+      # Profile photos survive restarts and rebuilds
+      - photos:/app/data/photos
+    ports:
+      - "${APP_PORT:-8080}:8080"
+
+volumes:
+  db-data:
+  photos:
