@@ -32,13 +32,26 @@ The app reads `.env` from the project folder, so it needs no environment variabl
 database, Hibernate reports "Unable to determine Dialect": check the database is running and `.env` has the password
 it was created with.
 
+## Profiles: dev and prod
+
+| | dev | prod |
+|---|---|---|
+| Used when | running from IntelliJ or `./mvnw spring-boot:run` (the default) | `SPRING_PROFILES_ACTIVE=prod`; Docker Compose uses prod unless `.env` says `dev` |
+| Login codes | none sent; **123456** logs anyone in | generated and sent to the phone |
+| Logs | Tin Ride code at DEBUG | INFO; no stack traces in error replies |
+
+Prod refuses to start if a fixed code is set (`ProdGuard`). To test on phones through Docker, put
+`SPRING_PROFILES_ACTIVE=dev` in `.env`; never on the server.
+
 ## Logging in
 
 Sign up and login are by a code sent to the phone number (`POST /auth/register`, `/auth/login`, `/auth/validate-otp`,
 `/auth/refresh`, `/auth/logout`; the contract is `docs/api/auth.md` in the app repo). Every other endpoint needs the
 access token from `/auth/validate-otp` as `Authorization: Bearer <token>`.
 
-**No SMS provider yet:** codes are written to the log instead of being sent. To log in from the app, read the code:
+**In dev** the code is always **123456** and nothing is sent.
+
+**No SMS provider yet (prod):** codes are written to the log instead of being sent. To log in, read the code:
 
 ```sh
 docker compose logs app | grep "Login code"
@@ -52,6 +65,16 @@ account the next time the app starts, and logs in to the admin app with a code l
 **Profile photos** are kept in the `photos` Docker volume (in `data/photos` when run from IntelliJ) and served at
 `/media/profile/...`. The links point at `PUBLIC_BASE_URL`: set it to `http://<this computer's IP>:8080` to test on
 phones, and to the public address (e.g. `https://api.tinride.com`) on the server.
+
+## Rides and drivers
+
+- **Google Maps** gives place search, road distances and routes: set `GOOGLE_MAPS_API_KEY` (Places API (New), Routes
+  API, Geocoding API; restrict the key to the server's IP). Without it the server starts, and place search and fares
+  answer "Place search isn't available right now…". Keys for the phone apps are separate (`docs/maps.md` in the app repo).
+- **Rides run 24/7.** A booked ride is offered to the nearest free driver of its vehicle type for 20 s, then the next;
+  with nobody in 3 minutes it's cancelled with a message. Contracts: `docs/api/rides.md` and `driver.md` in the app repo.
+- **Drivers are checked in person** at the office, then approved in the desktop admin app (Drivers): that records the
+  vehicle and gives a Tin Ride ID (TR-JOS-00001). Until then they can't go online.
 
 API docs while it runs: http://localhost:8080/doc
 
@@ -100,10 +123,11 @@ docker compose run --rm -v "$PWD":/backup --entrypoint tar app czf /backup/photo
 | `DB_PORT` | Database port for clients on this machine | `5432` |
 | `APP_PORT` | Port the API listens on | `8080` |
 | `JPA_DDL_AUTO` | `update` creates and alters tables from the entities; use `validate` once migrations are in place | `update` |
-| `SPRING_PROFILES_ACTIVE` | Spring profiles, e.g. `prod` | none |
+| `SPRING_PROFILES_ACTIVE` | `prod` (real codes) or `dev` (123456, nothing sent) | dev when run from the IDE; prod in Docker |
 | `JWT_SECRET` | Signs login tokens (required, 32+ characters). Changing it logs everyone out | — |
 | `ADMIN_PHONE` | Becomes an admin account at start-up | none |
 | `PUBLIC_BASE_URL` | How phones reach this server, for photo links | `http://localhost:8080` |
+| `GOOGLE_MAPS_API_KEY` | Google Maps Platform key for place search and routes | none (search and fares off) |
 | `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL` | How long a token works before a refresh, and how long a login lasts | `15m`, `30d` |
 
 Changing `DB_PASSWORD` after the first start doesn't change the existing database's password: change it in
