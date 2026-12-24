@@ -2,6 +2,10 @@ package com.tinride;
 
 import com.tinride.auth.OtpChannel;
 import com.tinride.auth.OtpSender;
+import com.tinride.maps.GeoPoint;
+import com.tinride.maps.MapsClient;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,6 +39,49 @@ public class TestSupport {
     @Primary
     TestClock testClock() {
         return new TestClock();
+    }
+
+    @Bean
+    @Primary
+    FakeMaps fakeMaps() {
+        return new FakeMaps();
+    }
+
+    /**
+     * Google stand-in. A few Jos places; every route is 5.2 km and 14 minutes, so a car at normal demand is ₦1,102
+     * (the spec's example without high demand). Counts detail lookups, to check coordinates are cached.
+     */
+    public static class FakeMaps implements MapsClient {
+        public static final Map<String, FoundPlace> PLACES = Map.of(
+                "gp_market", new FoundPlace("gp_market", "Jos Main Market", "Ahmadu Bello Way, Jos North", new GeoPoint(9.9285, 8.8921)),
+                "gp_terminus", new FoundPlace("gp_terminus", "Terminus", "Jos North", new GeoPoint(9.9230, 8.8890)),
+                "gp_rayfield", new FoundPlace("gp_rayfield", "Rayfield", "Jos South", new GeoPoint(9.8300, 8.9000)));
+        public final AtomicInteger detailCalls = new AtomicInteger();
+
+        @Override
+        public List<FoundPlace> search(String query, String sessionToken) {
+            String q = query.toLowerCase();
+            return PLACES.values().stream().filter(p -> p.name().toLowerCase().contains(q))
+                    .map(p -> new FoundPlace(p.placeId(), p.name(), p.address(), null)).toList();
+        }
+
+        @Override
+        public FoundPlace details(String placeId, String sessionToken) {
+            detailCalls.incrementAndGet();
+            FoundPlace p = PLACES.get(placeId);
+            if (p == null) throw new com.tinride.common.ApiException(org.springframework.http.HttpStatus.NOT_FOUND, "No such place.");
+            return p;
+        }
+
+        @Override
+        public FoundPlace reverse(GeoPoint point) {
+            return new FoundPlace("gp_here", "Bauchi Road", "Bauchi Road, Jos North, Plateau", point);
+        }
+
+        @Override
+        public Route route(GeoPoint from, GeoPoint to) {
+            return new Route(5200, 840, "fake_polyline");
+        }
     }
 
     /** The last code sent to each number. */

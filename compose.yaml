@@ -30,11 +30,13 @@ services:
       SPRING_DATASOURCE_USERNAME: ${DB_USER:-tinride}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
       SPRING_JPA_HIBERNATE_DDL_AUTO: ${JPA_DDL_AUTO:-update}
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      # prod unless .env says dev (dev: no codes sent, 123456 logs in)
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -hex 32)}
       ADMIN_PHONE: ${ADMIN_PHONE:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       PHOTOS_DIR: /app/data/photos
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
     volumes:
       # Profile photos survive restarts and rebuilds
       - photos:/app/data/photos

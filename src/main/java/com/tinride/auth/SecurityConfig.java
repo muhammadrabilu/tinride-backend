@@ -27,6 +27,8 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
@@ -118,9 +120,13 @@ public class SecurityConfig {
                 .formLogin(form -> form.disable())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(OPEN).permitAll()
+                        // By the role in the token (set at login): each app's own part of the API
+                        .requestMatchers("/driver/**").hasRole("DRIVER")
+                        .requestMatchers("/rides/**").hasRole("PASSENGER")
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
-                        .jwt(jwt -> {})
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(rolesFromToken()))
                         .authenticationEntryPoint((request, response, e) -> {
                             if (replaced(e)) {
                                 response.setHeader(SessionReplacedException.HEADER, "1");
@@ -130,13 +136,23 @@ public class SecurityConfig {
                             }
                         })
                         .accessDeniedHandler((request, response, e) ->
-                                write(json, response, 403, "Your account can't do this.")))
+                                write(json, response, 403, "This isn't available for your account.")))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, e) ->
                                 write(json, response, 401, "Log in to continue."))
                         .accessDeniedHandler((request, response, e) ->
-                                write(json, response, 403, "Your account can't do this.")));
+                                write(json, response, 403, "This isn't available for your account.")));
         return http.build();
+    }
+
+    /** The token's "role" claim (PASSENGER, DRIVER, PARK, ADMIN) as ROLE_… authorities. */
+    private static JwtAuthenticationConverter rolesFromToken() {
+        JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();
+        roles.setAuthoritiesClaimName(TokenService.ROLE_CLAIM);
+        roles.setAuthorityPrefix("ROLE_");
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(roles);
+        return converter;
     }
 
     private static boolean replaced(Throwable e) {

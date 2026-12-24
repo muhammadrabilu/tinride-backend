@@ -45,6 +45,12 @@ public class ApiExceptionHandler {
         return reply(HttpStatus.BAD_REQUEST, "Choose a JPEG or PNG photo.");
     }
 
+    /** Two changes to the same record at once (Ride.version): the later one is refused rather than lost. */
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    ResponseEntity<ApiResponse<Void>> conflict(Exception e) {
+        return reply(HttpStatus.CONFLICT, "This was just changed. Check it and try again.");
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiResponse<Void>> invalid(MethodArgumentNotValidException e) {
         var field = e.getBindingResult().getFieldError();
