@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class OtpService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OtpService.class);
+
     private final OtpCodeRepository codes;
     private final OtpSender sender;
     private final Hashing hashing;
@@ -50,10 +52,15 @@ public class OtpService {
 
         // Only the newest code works
         codes.findByPhoneNumberAndUsedAtIsNull(phoneNumber).forEach(old -> old.setUsedAt(now));
-        String code = "%06d".formatted(random.nextInt(1_000_000));
+        // Dev profile: the fixed code, and nothing sent (no SMS costs while testing)
+        String code = properties.devCode() != null ? properties.devCode() : "%06d".formatted(random.nextInt(1_000_000));
         codes.save(new OtpCode(phoneNumber, hashing.hash(phoneNumber + ":" + code), now, now.plus(properties.codeTtl()),
                 properties.maxAttempts()));
-        sender.send(phoneNumber, code, channel);
+        if (properties.devCode() != null) {
+            log.info("Dev profile: no code sent to {}; log in with {}", phoneNumber, code);
+        } else {
+            sender.send(phoneNumber, code, channel);
+        }
         return properties.resendWait().toMillis();
     }
 
