@@ -146,6 +146,32 @@ docker compose up -d --build
 **Firewall:** open only the API port (8080, or put a reverse proxy such as Caddy or Nginx in front for HTTPS on 443).
 The database listens on 127.0.0.1 only, so it can't be reached from outside the VM.
 
+### Behind an nginx in Docker (staging.tinride.com)
+
+When the VM already runs another service with nginx in a container on 80 and 443, Tin Ride stays its own Compose
+project and nginx gets one more file for its name. The other site's files aren't changed.
+
+1. Find nginx's network: `docker inspect <nginx container> -f '{{json .NetworkSettings.Networks}}'` (the key, e.g.
+   `konfast_default`).
+2. In this folder's `.env`, uncomment and set:
+   ```sh
+   COMPOSE_FILE=compose.yaml:compose.proxy.yaml
+   PROXY_NETWORK=konfast_default
+   SPRING_PROFILES_ACTIVE=dev        # staging: 123456 logs in, no codes sent
+   PUBLIC_BASE_URL=https://staging.tinride.com
+   ```
+   Then `docker compose up -d --build`. The API is no longer on port 8080 of the VM; nginx reaches it as
+   `tinride-api:8080`. Check: `docker exec <nginx container> wget -qO- http://tinride-api:8080/delete-account | head -3`.
+3. Copy `deploy/nginx/staging.tinride.com.conf` into the folder nginx reads its sites from (its `conf.d`, as mounted).
+   The first time, comment out the second `server { … }` (443), since its certificate doesn't exist yet, and reload:
+   `docker exec <nginx container> nginx -t && docker exec <nginx container> nginx -s reload`.
+4. Get the certificate the same way the other site's was made, for `-d staging.tinride.com` with the webroot
+   `/var/www/certbot`, e.g. `docker compose run --rm certbot certonly --webroot -w /var/www/certbot -d staging.tinride.com`
+   in the other service's folder. If its paths differ, change the file's `root` and `ssl_certificate` lines to match.
+5. Uncomment the 443 block, `nginx -t`, reload. Check from anywhere: `curl https://staging.tinride.com/delete-account`.
+
+If Tin Ride is stopped, nginx still starts and serves the other site; staging.tinride.com answers 502 until it's back.
+
 **Back up the database:**
 
 ```sh
