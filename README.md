@@ -140,8 +140,19 @@ docker compose run --rm -v "$PWD":/backup --entrypoint tar app czf /backup/photo
 | `ADMIN_PHONE` | Becomes an admin account at start-up | none |
 | `PUBLIC_BASE_URL` | How phones reach this server, for photo links | `http://localhost:8080` |
 | `FIREBASE_CREDENTIALS` | Firebase service-account key for push notifications: base64 (or JSON, or a file path) | none (no pushes) |
+| `TIN_BANK_NAME`, `TIN_BANK_ACCOUNT_NUMBER`, `TIN_BANK_ACCOUNT_NAME` | Where drivers pay commission: shown in the app and on bank-transfer receipts | empty |
+| `FILES_DIR` | Drivers' uploaded payment proofs (a Docker volume, `files`, in compose) | `data/files` |
 | `GOOGLE_MAPS_API_KEY` | Google Maps Platform key for place search and routes | none (search and fares off) |
 | `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL` | How long a token works before a refresh, and how long a login lasts | `15m`, `30d` |
 
 Changing `DB_PASSWORD` after the first start doesn't change the existing database's password: change it in
 PostgreSQL too, or start a new volume.
+
+## Commission
+
+Drivers owe 13% of each completed fare. What they owe is the commission of their completed rides minus the payments
+Tin HQ approved; at the limit (₦5,000, in Fares) the system flags them by itself: no going online and no new rides
+(a trip in progress is finished first). They pay by bank transfer and upload the receipt, or in cash at the office;
+Tin HQ approves each payment in the admin app, which issues a numbered PDF receipt (`payment_receipts`, never changed;
+mistakes are reversed with a receipt of their own). Receipts and proofs open through signed links (`/files/…`) that
+last a day. Code: `com.tinride.commission`.
