@@ -43,6 +43,30 @@ public class TestSupport {
 
     @Bean
     @Primary
+    FakePush fakePush() {
+        return new FakePush();
+    }
+
+    /** Pushes captured instead of sent: (token, message), in order. */
+    public static class FakePush implements com.tinride.push.PushSender {
+        public final java.util.List<java.util.Map.Entry<String, com.tinride.push.PushMessage>> sent =
+                java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+
+        @Override
+        public Result send(String token, com.tinride.push.PushMessage message) {
+            sent.add(java.util.Map.entry(token, message));
+            return Result.SENT;
+        }
+
+        public java.util.List<com.tinride.push.PushMessage> to(String token) {
+            synchronized (sent) {
+                return sent.stream().filter(e -> e.getKey().equals(token)).map(java.util.Map.Entry::getValue).toList();
+            }
+        }
+    }
+
+    @Bean
+    @Primary
     FakeMaps fakeMaps() {
         return new FakeMaps();
     }

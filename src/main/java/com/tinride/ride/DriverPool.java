@@ -15,19 +15,30 @@ import org.springframework.stereotype.Component;
 @Component
 public class DriverPool {
 
+    /** With push, a driver stays available this long with the app in the background (no polls). */
+    static final java.time.Duration REACHABLE_BY_PUSH = java.time.Duration.ofHours(1);
+
     private final DriverProfileRepository drivers;
     private final RideRepository rides;
+    private final com.tinride.push.DeviceTokenRepository tokens;
     private final Clock clock;
 
-    public DriverPool(DriverProfileRepository drivers, RideRepository rides, Clock clock) {
+    public DriverPool(DriverProfileRepository drivers, RideRepository rides, com.tinride.push.DeviceTokenRepository tokens, Clock clock) {
         this.drivers = drivers;
         this.rides = rides;
+        this.tokens = tokens;
         this.clock = clock;
     }
 
+    /**
+     * Polling (app open) in the last 30 s, or reachable by push: a live notification token and in touch within the
+     * hour (the app in the background or the phone locked).
+     */
     public List<DriverProfile> couldTake(Ride r, Instant now) {
-        return drivers.findByApprovedTrueAndOnlineTrueAndVehicleTypeAndLastSeenAtAfter(r.getVehicle(), now.minus(RideService.SEEN_RECENTLY))
+        Instant polling = now.minus(RideService.SEEN_RECENTLY);
+        return drivers.findByApprovedTrueAndOnlineTrueAndVehicleTypeAndLastSeenAtAfter(r.getVehicle(), now.minus(REACHABLE_BY_PUSH))
                 .stream()
+                .filter(d -> d.getLastSeenAt().isAfter(polling) || tokens.hasLive(d.getUserId()))
                 .filter(d -> !r.getSkippedDrivers().contains(d.getUserId()))
                 .filter(d -> !rides.existsByDriverIdAndStatusIn(d.getUserId(), RideStatus.WITH_DRIVER))
                 .toList();

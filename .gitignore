@@ -37,3 +37,7 @@ build/
 
 ### Uploaded photos (running outside Docker) ###
 data/
+
+### Firebase service-account keys ###
+*service-account*.json
+*firebase-adminsdk*.json

@@ -34,6 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
         "tinride.auth.admin-phone=0909 111 0001",
         "tinride.photos.dir=target/test-photos",
         "tinride.rides.sweep-ms=3600000",
+        // The offering job off: tests drive it with the test clock
+        "tinride.rides.offer-ms=3600000",
         // The admin logs in for each test; the hourly code limit is tested in AuthApiTest
         "tinride.auth.codes-per-hour=1000",
 })
@@ -227,6 +229,8 @@ class RideFlowTest {
 
     @Test
     void theQuotedPriceMustStillHold() throws Exception {
+        // A driver online, so the first ride keeps waiting (with nobody, it's cancelled at once)
+        driver("CAR", 9.9231, 8.8891);
         String passenger = passenger();
         Reply r = book(passenger, "CAR", 999);
         assertThat(r.status()).isEqualTo(409);

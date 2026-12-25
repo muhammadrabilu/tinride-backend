@@ -15,7 +15,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,10 +41,11 @@ public class DispatchService {
     private final IdCards idCards;
     private final DriverPool pool;
     private final FareService fares;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public DispatchService(RideRepository rides, DriverProfileRepository drivers, RideService rideService, RideViews views,
-                           IdCards idCards, DriverPool pool, FareService fares, Clock clock) {
+                           IdCards idCards, DriverPool pool, FareService fares, ApplicationEventPublisher events, Clock clock) {
         this.rides = rides;
         this.drivers = drivers;
         this.rideService = rideService;
@@ -50,6 +53,7 @@ public class DispatchService {
         this.idCards = idCards;
         this.pool = pool;
         this.fares = fares;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -117,12 +121,41 @@ public class DispatchService {
             if (r.getOfferedTo() != null || r.getSkippedDrivers().contains(driverId)) continue;
             DriverProfile best = bestDriverFor(r, now);
             if (best != null && best.getUserId().equals(driverId)) {
+                // Polling: the driver is looking at the app, so no push
                 r.setOfferedTo(driverId);
                 r.setOfferExpiresAt(now.plus(OFFER_TIME));
                 return views.request(r, d);
             }
         }
         return null;
+    }
+
+    /**
+     * Offers every waiting ride that has no live offer to its best driver, and pushes it to them: right after a
+     * booking, a skip or a driver's cancel (RideEventHandlers), and every few seconds for offers that ran out
+     * (RideSweeper). Polling (next) stays as the fallback for drivers without push.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int offerWaitingRides() {
+        Instant now = clock.instant();
+        int offered = 0;
+        for (Vehicle v : Vehicle.values()) {
+            for (Ride r : rides.findByStatusAndVehicleOrderBySearchStartedAtAsc(RideStatus.SEARCHING, v)) {
+                if (r.getOfferedTo() != null && r.getOfferExpiresAt().isBefore(now)) pass(r, r.getOfferedTo());
+                if (r.getOfferedTo() != null) continue;
+                DriverProfile best = bestDriverFor(r, now);
+                if (best == null) {
+                    // Nobody left: cancelled now, with Try again for the passenger
+                    rideService.expireIfUnanswered(r);
+                    continue;
+                }
+                r.setOfferedTo(best.getUserId());
+                r.setOfferExpiresAt(now.plus(OFFER_TIME));
+                events.publishEvent(new RideEvents.Offered(r.getId(), best.getUserId()));
+                offered++;
+            }
+        }
+        return offered;
     }
 
     @Transactional
@@ -140,11 +173,15 @@ public class DispatchService {
         r.setStatus(RideStatus.ACCEPTED);
         r.setAcceptedAt(now);
         r.clearOffer();
+        events.publishEvent(new RideEvents.Accepted(r.getId()));
     }
 
     @Transactional
     public void skip(UUID driverId, UUID rideId) {
-        rides.findById(rideId).filter(r -> driverId.equals(r.getOfferedTo())).ifPresent(r -> pass(r, driverId));
+        rides.findById(rideId).filter(r -> driverId.equals(r.getOfferedTo())).ifPresent(r -> {
+            pass(r, driverId);
+            events.publishEvent(new RideEvents.NeedsDriver(r.getId()));
+        });
     }
 
     /** Moves the ride on from this driver: not offered to them again. */
@@ -190,6 +227,7 @@ public class DispatchService {
                 require(r, RideStatus.ACCEPTED, "You can only arrive before the trip starts.");
                 r.setStatus(RideStatus.ARRIVED);
                 r.setArrivedAt(now);
+                events.publishEvent(new RideEvents.DriverArrived(r.getId()));
             }
             case "start" -> {
                 require(r, RideStatus.ARRIVED, "Tap \"I've arrived\" first, then start the trip.");
@@ -207,6 +245,7 @@ public class DispatchService {
                 r.setStatus(RideStatus.COMPLETED);
                 r.setCompletedAt(now);
                 d.setLastTripEndedAt(now);
+                events.publishEvent(new RideEvents.Completed(r.getId()));
             }
             case "cancel" -> {
                 if (r.getStatus() != RideStatus.ACCEPTED && r.getStatus() != RideStatus.ARRIVED) {
@@ -220,6 +259,8 @@ public class DispatchService {
                 r.setSearchStartedAt(now);
                 r.getSkippedDrivers().add(driverId);
                 d.setLastTripEndedAt(now);
+                events.publishEvent(new RideEvents.DriverCancelled(r.getId()));
+                events.publishEvent(new RideEvents.NeedsDriver(r.getId()));
                 return new RideDtos.DriverTripView(r.getId().toString(), "CANCELLED", null, r.getPickup().dto(), r.getDropoff().dto(),
                         r.getQuotedFare(), null, null, null, null, null);
             }

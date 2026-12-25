@@ -19,6 +19,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,11 +43,13 @@ public class RideService {
     private final IdCards idCards;
     private final DriverPool pool;
     private final FareService fares;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
     public RideService(RideRepository rides, UserRepository users, DriverProfileRepository drivers, PlaceService places,
-                       RouteService routes, RideViews views, IdCards idCards, DriverPool pool, FareService fares, Clock clock) {
+                       RouteService routes, RideViews views, IdCards idCards, DriverPool pool, FareService fares,
+                       ApplicationEventPublisher events, Clock clock) {
         this.rides = rides;
         this.users = users;
         this.drivers = drivers;
@@ -56,6 +59,7 @@ public class RideService {
         this.idCards = idCards;
         this.pool = pool;
         this.fares = fares;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -88,6 +92,8 @@ public class RideService {
         Ride ride = rides.save(new Ride(passenger, RidePlace.of(t.pickup()), RidePlace.of(t.dropoff()), vehicle, body.isGoAndCome(), fare,
                 rules.waitingFeePerMinute(), t.route().distanceMeters(), t.route().durationSeconds(), t.route().polyline(),
                 "%04d".formatted(random.nextInt(10_000)), clock.instant()));
+        // Offered to the nearest driver as soon as this is saved, not at their next poll
+        events.publishEvent(new RideEvents.NeedsDriver(ride.getId()));
         return views.passenger(ride);
     }
 
@@ -109,6 +115,7 @@ public class RideService {
         Ride r = expireIfUnanswered(own(userId, rideId));
         switch (r.getStatus()) {
             case SEARCHING, ACCEPTED, ARRIVED -> {
+                if (r.getDriver() != null) events.publishEvent(new RideEvents.PassengerCancelled(r.getId(), r.getDriver().getId()));
                 r.setStatus(RideStatus.CANCELLED);
                 r.setCancelledAt(clock.instant());
                 r.setCancelReason("You cancelled this ride.");
@@ -162,6 +169,7 @@ public class RideService {
             r.setCancelReason(NO_DRIVERS);
             r.setNoDriverFound(true);
             r.clearOffer();
+            events.publishEvent(new RideEvents.NoDriverFound(r.getId()));
         }
         return r;
     }

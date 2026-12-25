@@ -37,6 +37,7 @@ services:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       PHOTOS_DIR: /app/data/photos
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      FIREBASE_CREDENTIALS: ${FIREBASE_CREDENTIALS:-}
     volumes:
       # Profile photos survive restarts and rebuilds
       - photos:/app/data/photos
