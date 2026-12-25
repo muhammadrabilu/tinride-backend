@@ -89,6 +89,34 @@ public class Notifier {
                 data("trip_cancelled", r), false)));
     }
 
+    // ---- Commission (driver; a tap opens the Commission screen) ----
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void flagged(com.tinride.commission.CommissionEvents.Flagged e) {
+        driverPush(e.driverId(), "You can't take rides for now",
+                "You owe " + com.tinride.commission.Naira.format(e.owed()) + " in commission. Pay it and upload the receipt to drive again.");
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void cleared(com.tinride.commission.CommissionEvents.Cleared e) {
+        driverPush(e.driverId(), "You can go online again", "Your commission flag was cleared. Tap to go online.");
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void paymentApproved(com.tinride.commission.CommissionEvents.PaymentApproved e) {
+        driverPush(e.driverId(), "Payment received · " + com.tinride.commission.Naira.format(e.amount()),
+                "Receipt " + e.receipt() + ". You now owe " + com.tinride.commission.Naira.format(e.owed()) + ".");
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void paymentRejected(com.tinride.commission.CommissionEvents.PaymentRejected e) {
+        driverPush(e.driverId(), "Tin HQ couldn't accept your receipt", e.reason() + " Tap to send it again.");
+    }
+
+    private void driverPush(java.util.UUID driverId, String title, String body) {
+        tx.executeWithoutResult(s -> send(tokens.findLive(driverId), new PushMessage(title, body, Map.of("type", "commission"), false)));
+    }
+
     // ---- The account's old phone (silent: the app logs out) ----
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

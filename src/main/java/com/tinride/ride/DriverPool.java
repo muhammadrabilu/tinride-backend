@@ -40,6 +40,8 @@ public class DriverPool {
                 .stream()
                 .filter(d -> d.getLastSeenAt().isAfter(polling) || tokens.hasLive(d.getUserId()))
                 .filter(d -> !r.getSkippedDrivers().contains(d.getUserId()))
+                // Flagged for unpaid commission: no new rides (one already under way is finished)
+                .filter(d -> !d.isCommissionFlagged())
                 .filter(d -> !rides.existsByDriverIdAndStatusIn(d.getUserId(), RideStatus.WITH_DRIVER))
                 .toList();
     }

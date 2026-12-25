@@ -43,7 +43,7 @@ public class SecurityConfig {
 
     private static final String[] OPEN = {
             "/auth/login", "/auth/register", "/auth/validate-otp", "/auth/refresh",
-            "/doc", "/media/**", "/v3/api-docs/**", "/swagger-ui/**", "/error",
+            "/doc", "/media/**", "/files/**", "/v3/api-docs/**", "/swagger-ui/**", "/error",
     };
 
     @Bean

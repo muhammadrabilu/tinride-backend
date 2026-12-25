@@ -51,6 +51,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
         </dependency>
+        <!-- Commission payment receipts as PDF (commission/ReceiptPdf) -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.6</version>
+        </dependency>
         <!-- Push notifications through Firebase Cloud Messaging (Android and iOS) -->
         <dependency>
             <groupId>com.google.firebase</groupId>

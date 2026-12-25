@@ -75,6 +75,17 @@ public class DriverProfile {
 
     // Live state for dispatch. Required columns added to a table that already has rows need a database default
     // (ddl-auto update can't fill them otherwise), hence @ColumnDefault.
+    /**
+     * Unpaid commission reached the limit (CommissionService): no going online and no new rides until Tin HQ approves a
+     * payment. Set by the system, or by hand ([flaggedManually]: then only Tin HQ clears it).
+     */
+    @ColumnDefault("false")
+    private boolean commissionFlagged;
+    @ColumnDefault("false")
+    private boolean flaggedManually;
+    private String flagReason;
+    private Instant flaggedAt;
+
     @ColumnDefault("false")
     private boolean online;
     private Instant onlineSince;
@@ -107,5 +118,24 @@ public class DriverProfile {
 
     public GeoPoint position() {
         return lat == null || lng == null ? null : new GeoPoint(lat, lng);
+    }
+
+    public boolean isCommissionFlagged() { return commissionFlagged; }
+    public boolean isFlaggedManually() { return flaggedManually; }
+    public String getFlagReason() { return flagReason; }
+    public Instant getFlaggedAt() { return flaggedAt; }
+
+    public void flag(boolean manually, String reason, Instant at) {
+        this.commissionFlagged = true;
+        this.flaggedManually = manually;
+        this.flagReason = reason;
+        this.flaggedAt = at;
+    }
+
+    public void clearFlag() {
+        this.commissionFlagged = false;
+        this.flaggedManually = false;
+        this.flagReason = null;
+        this.flaggedAt = null;
     }
 }

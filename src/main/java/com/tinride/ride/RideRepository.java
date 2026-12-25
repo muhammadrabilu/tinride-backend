@@ -35,6 +35,8 @@ public interface RideRepository extends JpaRepository<Ride, UUID> {
     @Query("select coalesce(sum(r.commission), 0) from Ride r where r.driver.id = ?1 and r.status = com.tinride.ride.RideStatus.COMPLETED")
     long commissionOwed(UUID driverId);
 
+    List<Ride> findTop20ByDriverIdAndStatusOrderByCompletedAtDesc(UUID driverId, RideStatus status);
+
     /** The passenger's recent drop-offs, newest first. */
     List<Ride> findTop20ByPassengerIdOrderByCreatedAtDesc(UUID passengerId);
 }

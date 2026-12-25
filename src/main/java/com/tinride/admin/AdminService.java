@@ -37,11 +37,12 @@ public class AdminService {
     private final PhotoStorage photos;
     private final com.tinride.ride.FareService fareService;
     private final com.tinride.ride.FareSettingsRepository fareSettings;
+    private final com.tinride.commission.CommissionService commission;
     private final Clock clock;
 
     public AdminService(DriverProfileRepository drivers, UserRepository users, RideRepository rides, org.springframework.context.ApplicationEventPublisher events,
                         PhotoStorage photos, com.tinride.ride.FareService fareService,
-                        com.tinride.ride.FareSettingsRepository fareSettings, Clock clock) {
+                        com.tinride.ride.FareSettingsRepository fareSettings, com.tinride.commission.CommissionService commission, Clock clock) {
         this.drivers = drivers;
         this.users = users;
         this.rides = rides;
@@ -49,14 +50,17 @@ public class AdminService {
         this.photos = photos;
         this.fareService = fareService;
         this.fareSettings = fareSettings;
+        this.commission = commission;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public AdminDtos.Page<AdminDtos.AdminDriver> drivers(String status, int page, int size) {
-        DriverStatus s = status(status);
         int pageSize = Math.max(1, Math.min(size, 100));
-        var result = drivers.findByStatus(s, PageRequest.of(Math.max(0, page), pageSize, Sort.by(Sort.Direction.DESC, "user.createdAt")));
+        var request = PageRequest.of(Math.max(0, page), pageSize, Sort.by(Sort.Direction.DESC, "user.createdAt"));
+        // "flagged": drivers stopped for unpaid commission, whatever their status
+        var result = "flagged".equalsIgnoreCase(status == null ? null : status.trim())
+                ? drivers.findByCommissionFlaggedTrue(request) : drivers.findByStatus(status(status), request);
         return new AdminDtos.Page<>(result.getContent().stream().map(this::view).toList(), result.getNumber(), pageSize, result.getTotalElements());
     }
 
@@ -165,6 +169,8 @@ public class AdminService {
         String who = users.findById(adminId).map(u -> u.getName() != null ? u.getName() + " (" + u.getPhoneNumber() + ")" : u.getPhoneNumber())
                 .orElse(null);
         fareService.update(rules, who);
+        // A new commission limit flags (or clears) drivers at once
+        commission.limitChanged();
         return fares();
     }
 
@@ -181,6 +187,8 @@ public class AdminService {
         numbers.put("ridesUnderWay", rides.countByStatus(RideStatus.ACCEPTED) + rides.countByStatus(RideStatus.ARRIVED)
                 + rides.countByStatus(RideStatus.IN_PROGRESS));
         numbers.put("passengers", users.countByRole(UserRole.PASSENGER));
+        numbers.put("paymentsToCheck", commission.pendingCount());
+        numbers.put("driversFlagged", drivers.countByCommissionFlaggedTrue());
         return numbers;
     }
 
@@ -196,13 +204,13 @@ public class AdminService {
                 d.getApprovedAt() == null ? null : d.getApprovedAt().toString(),
                 d.getVehicleType() == null ? null : d.getVehicleType().name(), d.getVehicleModel(), d.getVehicleColor(),
                 d.getPlateNumber(), d.isOnline(), rides.countByDriverIdAndStatus(d.getUserId(), RideStatus.COMPLETED),
-                photos.url(u.getProfileImageKey()));
+                photos.url(u.getProfileImageKey()), commission.owed(d.getUserId()), d.isCommissionFlagged(), d.getFlagReason());
     }
 
     private static DriverStatus status(String value) {
         if (value == null || value.isBlank()) return DriverStatus.PENDING;
         for (DriverStatus s : DriverStatus.values()) if (s.name().equalsIgnoreCase(value.trim())) return s;
-        throw new ApiException(HttpStatus.BAD_REQUEST, "Choose pending, approved, rejected or suspended.");
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Choose pending, approved, rejected, suspended or flagged.");
     }
 
     private static String reason(AdminDtos.ReasonBody body, String message) {

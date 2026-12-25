@@ -15,7 +15,9 @@ public final class AdminDtos {
             String id, String name, String phoneNumber, String status, String statusReason, String signedUpAt,
             String dateOfBirth, String gender, String idNumber, String approvedAt,
             String vehicleType, String vehicleModel, String vehicleColor, String plateNumber,
-            boolean online, long completedTrips, String profileImage) {
+            boolean online, long completedTrips, String profileImage,
+            /** Unpaid commission, and whether they're flagged for it (and why). */
+            long commissionOwed, boolean flagged, String flagReason) {
     }
 
     /** The vehicle as checked at the office (PUT …/vehicle; optional on approve when already saved). */

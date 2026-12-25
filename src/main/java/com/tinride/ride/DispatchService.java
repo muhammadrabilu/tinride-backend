@@ -42,10 +42,12 @@ public class DispatchService {
     private final DriverPool pool;
     private final FareService fares;
     private final ApplicationEventPublisher events;
+    private final com.tinride.commission.CommissionService commission;
     private final Clock clock;
 
     public DispatchService(RideRepository rides, DriverProfileRepository drivers, RideService rideService, RideViews views,
-                           IdCards idCards, DriverPool pool, FareService fares, ApplicationEventPublisher events, Clock clock) {
+                           IdCards idCards, DriverPool pool, FareService fares, ApplicationEventPublisher events,
+                           com.tinride.commission.CommissionService commission, Clock clock) {
         this.rides = rides;
         this.drivers = drivers;
         this.rideService = rideService;
@@ -54,6 +56,7 @@ public class DispatchService {
         this.pool = pool;
         this.fares = fares;
         this.events = events;
+        this.commission = commission;
         this.clock = clock;
     }
 
@@ -71,19 +74,36 @@ public class DispatchService {
                 default -> throw new ApiException(HttpStatus.FORBIDDEN,
                         "Tin HQ hasn't approved your account yet. Visit the office to finish your registration.");
             }
+            if (d.isCommissionFlagged()) throw new ApiException(HttpStatus.FORBIDDEN, commission.blockedMessage(d));
             if (!d.isOnline()) {
                 d.setOnline(true);
                 d.setOnlineSince(now);
                 d.setLastSeenAt(now);
             }
-        } else if (d.isOnline()) {
-            bankOnlineMinutes(d, now);
-            d.setOnline(false);
-            d.setOnlineSince(null);
-            // An offer they're holding goes to the next driver
-            rides.findByOfferedToAndOfferExpiresAtAfter(driverId, now).forEach(r -> pass(r, driverId));
+        } else {
+            goOffline(d, now);
         }
         return summary(d, now);
+    }
+
+    private void goOffline(DriverProfile d, Instant now) {
+        if (!d.isOnline()) return;
+        bankOnlineMinutes(d, now);
+        d.setOnline(false);
+        d.setOnlineSince(null);
+        // An offer they're holding goes to the next driver
+        rides.findByOfferedToAndOfferExpiresAtAfter(d.getUserId(), now).forEach(r -> pass(r, d.getUserId()));
+    }
+
+    /**
+     * Flagged for unpaid commission: offline now, unless on a trip, which they finish (then [act] "complete" takes
+     * them offline). Runs in the flagging transaction.
+     */
+    @org.springframework.context.event.EventListener
+    public void flagged(com.tinride.commission.CommissionEvents.Flagged e) {
+        drivers.findById(e.driverId()).ifPresent(d -> {
+            if (!rides.existsByDriverIdAndStatusIn(d.getUserId(), RideStatus.WITH_DRIVER)) goOffline(d, clock.instant());
+        });
     }
 
     @Transactional
@@ -246,6 +266,9 @@ public class DispatchService {
                 r.setCompletedAt(now);
                 d.setLastTripEndedAt(now);
                 events.publishEvent(new RideEvents.Completed(r.getId()));
+                // This ride's commission may bring them to the limit; flagged (now or before), the trip was their last
+                commission.afterRide(d);
+                if (d.isCommissionFlagged()) goOffline(d, now);
             }
             case "cancel" -> {
                 if (r.getStatus() != RideStatus.ACCEPTED && r.getStatus() != RideStatus.ARRIVED) {
@@ -291,7 +314,8 @@ public class DispatchService {
         List<Ride> today = rides.findByDriverIdAndStatusAndCompletedAtAfter(d.getUserId(), RideStatus.COMPLETED, startOfDay);
         long kept = today.stream().mapToLong(r -> r.getFinalFare() - r.getCommission()).sum();
         return new RideDtos.DriverSummary(d.isOnline(), kept, today.size(), onlineMinutesToday(d, now),
-                rides.commissionOwed(d.getUserId()), fares.current().commissionLimit());
+                commission.owed(d.getUserId()), commission.limit(), d.isCommissionFlagged(),
+                d.isCommissionFlagged() ? commission.blockedMessage(d) : null);
     }
 
     private int onlineMinutesToday(DriverProfile d, Instant now) {

@@ -85,8 +85,9 @@ public final class RideDtos {
     public record TripPassenger(String name, Double rating, int trips, String phone) {
     }
 
+    /** [flagged]: unpaid commission reached the limit; [flagMessage] says what to do (shown instead of Go online). */
     public record DriverSummary(boolean online, long todayEarnings, int todayTrips, int onlineMinutes, long commissionOwed,
-                                long commissionLimit) {
+                                long commissionLimit, boolean flagged, String flagMessage) {
     }
 
     public record DriverIdCard(String name, String idNumber, String vehicle, String vehicleType, String plate, String validUntil,

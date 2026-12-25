@@ -17,6 +17,12 @@ public interface DriverProfileRepository extends JpaRepository<DriverProfile, UU
 
     long countByApprovedTrueAndOnlineTrueAndLastSeenAtAfter(Instant seenAfter);
 
+    org.springframework.data.domain.Page<DriverProfile> findByCommissionFlaggedTrue(org.springframework.data.domain.Pageable page);
+
+    long countByCommissionFlaggedTrue();
+
+    List<DriverProfile> findByStatus(DriverStatus status);
+
     Optional<DriverProfile> findByIdNumber(String idNumber);
 
     Optional<DriverProfile> findByPlateNumber(String plateNumber);

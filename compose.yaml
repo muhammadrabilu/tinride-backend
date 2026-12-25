@@ -38,12 +38,18 @@ services:
       PHOTOS_DIR: /app/data/photos
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
       FIREBASE_CREDENTIALS: ${FIREBASE_CREDENTIALS:-}
+      TIN_BANK_NAME: ${TIN_BANK_NAME:-}
+      TIN_BANK_ACCOUNT_NUMBER: ${TIN_BANK_ACCOUNT_NUMBER:-}
+      TIN_BANK_ACCOUNT_NAME: ${TIN_BANK_ACCOUNT_NAME:-}
+      FILES_DIR: /app/data/files
     volumes:
-      # Profile photos survive restarts and rebuilds
+      # Profile photos and drivers' payment proofs survive restarts and rebuilds
       - photos:/app/data/photos
+      - files:/app/data/files
     ports:
       - "${APP_PORT:-8080}:8080"
 
 volumes:
   db-data:
   photos:
+  files:
