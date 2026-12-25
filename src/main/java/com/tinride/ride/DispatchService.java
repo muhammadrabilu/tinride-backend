@@ -295,7 +295,7 @@ public class DispatchService {
                 events.publishEvent(new RideEvents.DriverCancelled(r.getId()));
                 events.publishEvent(new RideEvents.NeedsDriver(r.getId()));
                 return new RideDtos.DriverTripView(r.getId().toString(), "CANCELLED", null, r.getPickup().dto(), r.getDropoff().dto(),
-                        r.getQuotedFare(), null, null, null, null, null);
+                        r.getQuotedFare(), null, null, null, null, null, null, false);
             }
             case "sos" -> {
                 if (!RideStatus.WITH_DRIVER.contains(r.getStatus())) throw new ApiException(HttpStatus.CONFLICT, "This trip has ended.");

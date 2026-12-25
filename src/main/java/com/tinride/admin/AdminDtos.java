@@ -19,7 +19,9 @@ public final class AdminDtos {
             /** Unpaid commission, and whether they're flagged for it (and why). */
             long commissionOwed, boolean flagged, String flagReason,
             /** The driver deleted their account: no name or number; their trips and payments stay. */
-            boolean deleted) {
+            boolean deleted,
+            /** The average of their last 100 ratings (null under 3), how many in all, and "low": under 4.0 with 10 or more. */
+            Double rating, int ratingCount, boolean lowRating) {
     }
 
     /** The vehicle as checked at the office (PUT …/vehicle; optional on approve when already saved). */

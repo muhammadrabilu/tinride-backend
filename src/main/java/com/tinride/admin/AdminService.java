@@ -40,6 +40,9 @@ public class AdminService {
     private final com.tinride.commission.CommissionService commission;
     private final Clock clock;
 
+    static final double LOW_RATING = 4.0;
+    static final int LOW_RATING_MIN_COUNT = 10;
+
     public AdminService(DriverProfileRepository drivers, UserRepository users, RideRepository rides, org.springframework.context.ApplicationEventPublisher events,
                         PhotoStorage photos, com.tinride.ride.FareService fareService,
                         com.tinride.ride.FareSettingsRepository fareSettings, com.tinride.commission.CommissionService commission, Clock clock) {
@@ -189,6 +192,8 @@ public class AdminService {
         numbers.put("passengers", users.countByRoleAndDeletedAtIsNull(UserRole.PASSENGER));
         numbers.put("paymentsToCheck", commission.pendingCount());
         numbers.put("driversFlagged", drivers.countByCommissionFlaggedTrue());
+        numbers.put("driversLowRating", users.countByRoleAndRatingCountGreaterThanEqualAndRatingAverageLessThanAndDeletedAtIsNull(
+                UserRole.DRIVER, LOW_RATING_MIN_COUNT, LOW_RATING));
         return numbers;
     }
 
@@ -204,7 +209,13 @@ public class AdminService {
                 d.getApprovedAt() == null ? null : d.getApprovedAt().toString(),
                 d.getVehicleType() == null ? null : d.getVehicleType().name(), d.getVehicleModel(), d.getVehicleColor(),
                 d.getPlateNumber(), d.isOnline(), rides.countByDriverIdAndStatus(d.getUserId(), RideStatus.COMPLETED),
-                photos.url(u.getProfileImageKey()), commission.owed(d.getUserId()), d.isCommissionFlagged(), d.getFlagReason(), u.isDeleted());
+                photos.url(u.getProfileImageKey()), commission.owed(d.getUserId()), d.isCommissionFlagged(), d.getFlagReason(), u.isDeleted(),
+                u.shownRating(), u.getRatingCount(), lowRating(u));
+    }
+
+    /** Under 4.0 over at least 10 ratings: enough to mean something. For HQ to look at; nothing happens automatically. */
+    private static boolean lowRating(com.tinride.user.User u) {
+        return u.getRatingCount() >= LOW_RATING_MIN_COUNT && u.getRatingAverage() != null && u.getRatingAverage() < LOW_RATING;
     }
 
     private static DriverStatus status(String value) {

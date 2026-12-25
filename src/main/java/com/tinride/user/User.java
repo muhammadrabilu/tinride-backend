@@ -68,6 +68,13 @@ public class User {
     /** The phone that logged in last (the app's install ID): one phone per account, and the one pushes go to. */
     private String activeDeviceId;
 
+    /** The average of their last 100 trip ratings, and how many they have in all (RatingService). */
+    private Double ratingAverage;
+
+    @Column(nullable = false)
+    @ColumnDefault("0")
+    private int ratingCount;
+
     /** Set when the person deleted their account: their name, number, email and photo are gone (AccountDeletionService). */
     private Instant deletedAt;
 
@@ -80,6 +87,12 @@ public class User {
     public User(String phoneNumber, UserRole role) {
         this.phoneNumber = phoneNumber;
         this.role = role;
+    }
+
+    /** The rating to show (4.9), or null until they have 3 ratings: a single 1★ shouldn't define anyone. */
+    public Double shownRating() {
+        if (ratingAverage == null || ratingCount < com.tinride.rating.RatingService.MIN_TO_SHOW) return null;
+        return Math.round(ratingAverage * 10) / 10.0;
     }
 
     public boolean isDeleted() {

@@ -30,6 +30,8 @@ public final class TripDtos {
     public record TripDetails(String id, String status, PlaceDto pickup, PlaceDto dropoff, String vehicle, boolean goAndCome,
                               long requestedAt, Long startedAt, Long endedAt, Double distanceKm, Integer durationMin,
                               long tripFare, long waitingFee, Long total, Long commission, Long kept, String cancelReason,
-                              String person, String vehicleDetails, String route) {
+                              String person, String vehicleDetails, String route,
+                              /** What the caller gave (null until rated), and whether they still can (24 hours after the end). */
+                              com.tinride.rating.RatingDtos.MyRating myRating, boolean canRate) {
     }
 }

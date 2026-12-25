@@ -16,8 +16,8 @@ public record UserDto(
 
     /** [photoUrl]: the link to the uploaded photo (PhotoStorage.url), or null. */
     public static UserDto of(User user, String photoUrl) {
-        // Rating and trips come with the ride features
+        // Trips come with a later change; the rating is the average once they have 3
         return new UserDto(user.getId().toString(), user.getName(), user.getEmail(), user.getPhoneNumber(), photoUrl,
-                user.getState(), user.getLocalGovernment(), user.getAvatar(), null, null, user.getRole().apiName());
+                user.getState(), user.getLocalGovernment(), user.getAvatar(), user.shownRating(), null, user.getRole().apiName());
     }
 }

@@ -1,5 +1,8 @@
 package com.tinride.ride;
 
+import com.tinride.rating.RatingService;
+import com.tinride.rating.RatingSide;
+
 import com.tinride.maps.GeoPoint;
 import com.tinride.photo.PhotoStorage;
 import com.tinride.user.DriverProfile;
@@ -24,8 +27,11 @@ public class RideViews {
     private final PhotoStorage photos;
     private final FareService fares;
     private final Clock clock;
+    private final RatingService ratings;
 
-    public RideViews(DriverProfileRepository drivers, RideRepository rides, PhotoStorage photos, FareService fares, Clock clock) {
+    public RideViews(DriverProfileRepository drivers, RideRepository rides, PhotoStorage photos, FareService fares, Clock clock,
+                     RatingService ratings) {
+        this.ratings = ratings;
         this.drivers = drivers;
         this.rides = rides;
         this.photos = photos;
@@ -51,7 +57,7 @@ public class RideViews {
         if (r.getDriver() != null) {
             DriverProfile d = drivers.findById(r.getDriver().getId()).orElse(null);
             driverView = new RideDtos.RideDriverView(r.getDriver().getId().toString(), r.getDriver().getName(),
-                    r.getDriver().getPhoneNumber(), null,
+                    r.getDriver().getPhoneNumber(), r.getDriver().shownRating(),
                     (int) rides.countByDriverIdAndStatus(r.getDriver().getId(), RideStatus.COMPLETED),
                     d != null && d.isApproved(),
                     d == null ? null : d.getVehicleModel(), d == null ? null : d.getVehicleColor(), d == null ? null : d.getPlateNumber(),
@@ -66,7 +72,7 @@ public class RideViews {
                 r.getVehicle().name(), r.isGoAndCome(), r.getQuotedFare(), r.fareSoFar(now), km(r), minutes(r), r.getPin(),
                 driverView, driverEta, r.getArrivedAt() == null ? null : r.getArrivedAt().toEpochMilli(),
                 r.getWaitingFeePerMinute(), r.isDriverVerified(), r.getCancelReason(), r.getRoutePolyline(), driverLocation,
-                r.isNoDriverFound());
+                r.isNoDriverFound(), ratings.mine(r.getId(), RatingSide.BY_PASSENGER), ratings.canRate(r, RatingSide.BY_PASSENGER));
     }
 
     public RideDtos.RideRequestView request(Ride r, DriverProfile driver) {
@@ -110,8 +116,9 @@ public class RideViews {
         var p = r.getPassenger();
         int passengerTrips = (int) rides.countByPassengerIdAndStatus(p.getId(), RideStatus.COMPLETED);
         return new RideDtos.DriverTripView(r.getId().toString(), status,
-                new RideDtos.TripPassenger(p.getName(), null, passengerTrips, p.getPhoneNumber()),
-                r.getPickup().dto(), r.getDropoff().dto(), r.fareSoFar(now), eta, distance, null, progress, r.getRoutePolyline());
+                new RideDtos.TripPassenger(p.getName(), p.shownRating(), passengerTrips, p.getPhoneNumber()),
+                r.getPickup().dto(), r.getDropoff().dto(), r.fareSoFar(now), eta, distance, null, progress, r.getRoutePolyline(),
+                ratings.mine(r.getId(), RatingSide.BY_DRIVER), ratings.canRate(r, RatingSide.BY_DRIVER));
     }
 
     static double km(Ride r) {

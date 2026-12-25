@@ -10,5 +10,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     long countByRoleAndDeletedAtIsNull(UserRole role);
 
+    long countByRoleAndRatingCountGreaterThanEqualAndRatingAverageLessThanAndDeletedAtIsNull(UserRole role, int count, double average);
+
     java.util.List<User> findByRole(UserRole role);
 }

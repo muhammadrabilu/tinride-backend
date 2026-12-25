@@ -37,7 +37,13 @@ public class TripHistoryService {
     private final DriverProfileRepository drivers;
     private final Clock clock;
 
-    public TripHistoryService(RideRepository rides, RideCancellationRepository cancellations, DriverProfileRepository drivers, Clock clock) {
+    private final com.tinride.rating.RatingService ratings;
+    private final com.tinride.user.UserRepository users;
+
+    public TripHistoryService(RideRepository rides, RideCancellationRepository cancellations, DriverProfileRepository drivers, Clock clock,
+                              com.tinride.rating.RatingService ratings, com.tinride.user.UserRepository users) {
+        this.ratings = ratings;
+        this.users = users;
         this.rides = rides;
         this.cancellations = cancellations;
         this.drivers = drivers;
@@ -74,7 +80,8 @@ public class TripHistoryService {
         List<Ride> week = rides.findByDriverIdAndStatusAndCompletedAtAfter(driverId, RideStatus.COMPLETED, weekStart);
         long kept = week.stream().mapToLong(r -> r.getFinalFare() - r.getCommission()).sum();
         double km = round1(week.stream().mapToInt(Ride::getDistanceMeters).sum() / 1000.0);
-        return new TripDtos.DriverTrips(kept, week.size(), km, null, all.subList(from, to), p, to < all.size());
+        Double rating = users.findById(driverId).map(com.tinride.user.User::shownRating).orElse(null);
+        return new TripDtos.DriverTrips(kept, week.size(), km, rating, all.subList(from, to), p, to < all.size());
     }
 
     @Transactional(readOnly = true)
@@ -135,7 +142,13 @@ public class TripHistoryService {
                 ended.toEpochMilli(), km(r), minutes, r.getQuotedFare(), done ? Math.max(0, total - r.getQuotedFare()) : 0,
                 done ? total : null,
                 forDriver && done ? r.getCommission() : null, forDriver && done ? total - r.getCommission() : null,
-                done ? null : cancelReason, person, vehicleDetails, r.getRoutePolyline());
+                done ? null : cancelReason, person, vehicleDetails, r.getRoutePolyline(),
+                // [status] is the caller's: a ride a driver cancelled may have been completed (and rated) by another
+                done ? ratings.mine(r.getId(), side(forDriver)) : null, done && ratings.canRate(r, side(forDriver)));
+    }
+
+    private static com.tinride.rating.RatingSide side(boolean forDriver) {
+        return forDriver ? com.tinride.rating.RatingSide.BY_DRIVER : com.tinride.rating.RatingSide.BY_PASSENGER;
     }
 
     private static Instant endedAt(Ride r) {

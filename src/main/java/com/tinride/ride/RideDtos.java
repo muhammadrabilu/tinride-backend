@@ -60,7 +60,10 @@ public final class RideDtos {
             /** The driver's last reported position while they're on the ride. */
             LatLng driverLocation,
             /** Cancelled because no driver could take it: the app offers Try again. */
-            boolean noDriverFound) {
+            boolean noDriverFound,
+            /** After the trip: what the passenger gave (null until rated), and whether they still can (24 hours). */
+            com.tinride.rating.RatingDtos.MyRating myRating,
+            boolean canRate) {
     }
 
     public record RideDriverView(String id, String name, String phoneNumber, Double rating, int trips, boolean ninVerified,
@@ -79,7 +82,9 @@ public final class RideDtos {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record DriverTripView(String id, String status, TripPassenger passenger, PlaceDto pickup, PlaceDto dropoff, long fare,
-                                 Integer etaMin, Double distanceKm, Object instruction, Float progress, String route) {
+                                 Integer etaMin, Double distanceKm, Object instruction, Float progress, String route,
+                                 /** After the trip: what the driver gave the passenger, and whether they still can. */
+                                 com.tinride.rating.RatingDtos.MyRating myRating, Boolean canRate) {
     }
 
     public record TripPassenger(String name, Double rating, int trips, String phone) {
