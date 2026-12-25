@@ -214,6 +214,35 @@ class NotificationTest {
     }
 
     @Test
+    void theOldPhoneIsToldAtOnceWhenTheAccountMovesOrStops() throws Exception {
+        // A passenger on phone 1 (registered for pushes), then logging in on phone 2
+        String p = phone();
+        post("/auth/register", Map.of("name", "Amina Musa", "phoneNumber", p, "state", "Plateau", "localGovernment", "Jos North"), null);
+        String phone1 = post("/auth/validate-otp", Map.of("phoneNumber", p, "otp", codes.lastFor(p), "deviceID", "phone-1"), null)
+                .get("data").get("token").asString();
+        registerPush(phone1, "push-phone-1", true);
+        clock.advance(Duration.ofMinutes(2));
+        post("/auth/login", Map.of("phoneNumber", p), null);
+        String phone2 = post("/auth/validate-otp", Map.of("phoneNumber", p, "otp", codes.lastFor(p), "deviceID", "phone-2"), null)
+                .get("data").get("token").asString();
+        registerPush(phone2, "push-phone-2", true);
+
+        PushMessage told = push.to("push-phone-1").getLast();
+        assertThat(told.silent()).isTrue();
+        assertThat(told.data()).containsEntry("type", "logged_in_elsewhere");
+
+        // From now on, ride updates go to phone 2 only (no driver online: "No driver found" at once)
+        book(phone2);
+        assertThat(push.to("push-phone-1")).hasSize(1);
+        assertThat(push.to("push-phone-2")).isNotEmpty();
+
+        // A suspended driver's phone hears at once too
+        Account d = driver(9.9231, 8.8891);
+        post("/admin/drivers/" + d.id() + "/suspend", Map.of("reason", "Commission unpaid"), adminToken);
+        assertThat(push.to(d.push()).getLast().data()).containsEntry("type", "account_stopped");
+    }
+
+    @Test
     void afterLogoutThePhoneGetsNothing() throws Exception {
         Account d = driver(9.9231, 8.8891);
         post("/auth/logout", null, d.token());

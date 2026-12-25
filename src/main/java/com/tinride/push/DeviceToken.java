@@ -15,11 +15,12 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * A phone's Firebase token, so the backend can push to it. Tied to the login session: when the session ends (logout,
- * a login on another phone, suspension) the token isn't used any more.
+ * A phone's Firebase token, so the backend can push to it. Tied to the phone (the app's install ID): pushes only go
+ * to the account's current phone (User.activeDeviceId), so after a login elsewhere the old phone gets nothing more.
+ * (Table push_tokens: the older device_tokens table was tied to sessions and is no longer used.)
  */
 @Entity
-@Table(name = "device_tokens")
+@Table(name = "push_tokens")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -35,8 +36,9 @@ public class DeviceToken {
     @ManyToOne(optional = false)
     private User user;
 
+    /** The app's install ID, as in the tokens' "dev" claim. */
     @Column(nullable = false)
-    private UUID sessionId;
+    private String deviceId;
 
     /** android or ios */
     @Column(length = 10)

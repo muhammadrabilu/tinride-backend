@@ -35,8 +35,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Stateless bearer-token security. /auth/* (except logout) and the API docs are open; everything else needs an
- * access token whose session is still on.
+ * Stateless bearer-token security. /auth/* (except logout) and the API docs are open; everything else needs a valid
+ * access token, checked by its signature and expiry alone (TokenService).
  */
 @Configuration
 public class SecurityConfig {
@@ -45,52 +45,18 @@ public class SecurityConfig {
             "/auth/login", "/auth/register", "/auth/validate-otp", "/auth/refresh",
             "/doc", "/media/**", "/v3/api-docs/**", "/swagger-ui/**", "/error",
     };
-    private static final String REPLACED_ERROR = "session_replaced";
 
     @Bean
     Clock clock() {
         return Clock.systemUTC();
     }
 
+    /** Access tokens: signature, expiry, issuer and type only. No database lookup: the tokens are stateless. */
     @Bean
-    SecretKey jwtKey(AuthProperties properties) {
-        return new SecretKeySpec(properties.jwtSecret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-    }
-
-    @Bean
-    JwtEncoder jwtEncoder(SecretKey jwtKey) {
-        return new NimbusJwtEncoder(new ImmutableSecret<>(jwtKey));
-    }
-
-    @Bean
-    JwtDecoder jwtDecoder(SecretKey jwtKey, AuthSessionRepository sessions, Clock clock) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtKey).macAlgorithm(MacAlgorithm.HS256).build();
-        // Expiry against the app's clock, the same one that stamps the tokens
-        JwtTimestampValidator expiry = new JwtTimestampValidator();
-        expiry.setClock(clock);
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                expiry, new JwtIssuerValidator(TokenService.ISSUER), sessionIsOn(sessions, clock)));
+    JwtDecoder jwtDecoder(TokenKeys keys, Clock clock) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(keys.accessKey()).macAlgorithm(MacAlgorithm.HS256).build();
+        decoder.setJwtValidator(TokenService.validators(TokenService.ACCESS, clock));
         return decoder;
-    }
-
-    /** A token stops working as soon as its session ends (logout, or a login on another device). */
-    private static OAuth2TokenValidator<Jwt> sessionIsOn(AuthSessionRepository sessions, Clock clock) {
-        return jwt -> {
-            String sid = jwt.getClaimAsString(TokenService.SESSION_CLAIM);
-            AuthSession session;
-            try {
-                session = sid == null ? null : sessions.findById(UUID.fromString(sid)).orElse(null);
-            } catch (IllegalArgumentException e) {
-                session = null;
-            }
-            if (session != null && session.getEndReason() == SessionEndReason.REPLACED) {
-                return OAuth2TokenValidatorResult.failure(new OAuth2Error(REPLACED_ERROR, SessionReplacedException.MESSAGE, null));
-            }
-            if (session == null || !session.isActive(clock.instant())) {
-                return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Session ended", null));
-            }
-            return OAuth2TokenValidatorResult.success();
-        };
     }
 
     /**
@@ -127,14 +93,9 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(rolesFromToken()))
-                        .authenticationEntryPoint((request, response, e) -> {
-                            if (replaced(e)) {
-                                response.setHeader(SessionReplacedException.HEADER, "1");
-                                write(json, response, 401, SessionReplacedException.MESSAGE);
-                            } else {
-                                write(json, response, 401, "Your session has ended. Log in again to continue.");
-                            }
-                        })
+                        // An expired access token: the app refreshes it and retries, the person never sees this
+                        .authenticationEntryPoint((request, response, e) ->
+                                write(json, response, 401, "Your session has ended. Log in again to continue."))
                         .accessDeniedHandler((request, response, e) ->
                                 write(json, response, 403, "This isn't available for your account.")))
                 .exceptionHandling(ex -> ex
@@ -153,16 +114,6 @@ public class SecurityConfig {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(roles);
         return converter;
-    }
-
-    private static boolean replaced(Throwable e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof JwtValidationException v
-                    && v.getErrors().stream().anyMatch(err -> REPLACED_ERROR.equals(err.getErrorCode()))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static void write(JsonMapper json, HttpServletResponse response, int status, String message) throws IOException {

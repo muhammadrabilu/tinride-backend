@@ -118,7 +118,7 @@ class RideFlowTest {
                 .data().get("token").asString();
     }
 
-    record Driver(String id, String token) {
+    record Driver(String id, String token, String refresh) {
     }
 
     /** A driver approved by Tin HQ with a vehicle of [type], online at [lat],[lng]. */
@@ -135,7 +135,7 @@ class RideFlowTest {
         post("/auth/register", Map.of("role", "driver", "firstName", "Ibrahim", "lastName", "Yakubu", "dateOfBirth", "1990-05-14",
                 "gender", "MALE", "phoneNumber", phone), null);
         JsonNode login = post("/auth/validate-otp", Map.of("phoneNumber", phone, "otp", codes.lastFor(phone), "deviceID", "dr"), null).data();
-        return new Driver(login.get("user").get("id").asString(), login.get("token").asString());
+        return new Driver(login.get("user").get("id").asString(), login.get("token").asString(), login.get("refreshToken").asString());
     }
 
     private String admin() throws Exception {
@@ -409,7 +409,8 @@ class RideFlowTest {
 
         Reply suspended = post("/admin/drivers/" + d.id() + "/suspend", Map.of("reason", "Commission unpaid"), admin);
         assertThat(suspended.data().get("status").asString()).isEqualTo("SUSPENDED");
-        assertThat(get("/driver/summary", d.token()).status()).as("logged out").isEqualTo(401);
+        // Logged out: the refresh token is refused (the access token runs out within 15 minutes)
+        assertThat(post("/auth/refresh", Map.of("token", d.refresh()), null).status()).as("logged out").isEqualTo(401);
         String again = login(get("/admin/drivers/" + d.id(), admin).data().get("phoneNumber").asString());
         Reply blocked = post("/driver/availability", Map.of("online", true), again);
         assertThat(blocked.message()).isEqualTo("Your account is suspended: Commission unpaid. Call Tin HQ to sort it out.");

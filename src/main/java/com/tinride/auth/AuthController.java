@@ -44,7 +44,7 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ApiResponse<Void> logout(@AuthenticationPrincipal Jwt jwt) {
-        auth.logout(UUID.fromString(jwt.getClaimAsString(TokenService.SESSION_CLAIM)));
+        auth.logout(UUID.fromString(jwt.getSubject()), jwt.getClaimAsString(TokenService.DEVICE_CLAIM));
         return ApiResponse.ok("You're logged out.", null);
     }
 

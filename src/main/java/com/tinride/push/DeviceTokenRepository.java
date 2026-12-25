@@ -11,14 +11,18 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, UUID> 
 
     Optional<DeviceToken> findByToken(String token);
 
-    List<DeviceToken> findByUserId(UUID userId);
-
-    /** Tokens whose login session is still on: the only ones pushed to. */
-    @Query("select t from DeviceToken t where t.user.id = ?1 and exists (select s from AuthSession s where s.id = t.sessionId and s.endedAt is null)")
+    /** The tokens of the account's current phone: the only ones pushed to. */
+    @Query("select t from DeviceToken t where t.user.id = ?1 and t.deviceId = t.user.activeDeviceId")
     List<DeviceToken> findLive(UUID userId);
 
-    @Query("select count(t) > 0 from DeviceToken t where t.user.id = ?1 and exists (select s from AuthSession s where s.id = t.sessionId and s.endedAt is null)")
+    @Query("select count(t) > 0 from DeviceToken t where t.user.id = ?1 and t.deviceId = t.user.activeDeviceId")
     boolean hasLive(UUID userId);
+
+    List<DeviceToken> findByUserIdAndDeviceId(UUID userId, String deviceId);
+
+    @Modifying
+    @Query("delete from DeviceToken t where t.user.id = ?1 and t.deviceId = ?2")
+    int deleteByUserIdAndDeviceId(UUID userId, String deviceId);
 
     @Modifying
     @Query("delete from DeviceToken t where t.token = ?1")

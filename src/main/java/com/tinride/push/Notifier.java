@@ -89,6 +89,20 @@ public class Notifier {
                 data("trip_cancelled", r), false)));
     }
 
+    // ---- The account's old phone (silent: the app logs out) ----
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void loggedInElsewhere(com.tinride.auth.AuthEvents.LoggedInElsewhere e) {
+        tx.executeWithoutResult(s -> send(tokens.findByUserIdAndDeviceId(e.userId(), e.oldDeviceId()),
+                new PushMessage("", "", Map.of("type", "logged_in_elsewhere"), false, true)));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void accountStopped(com.tinride.auth.AuthEvents.AccountStopped e) {
+        tx.executeWithoutResult(s -> send(tokens.findLive(e.userId()),
+                new PushMessage("", "", Map.of("type", "account_stopped"), false, true)));
+    }
+
     // ---- Sending ----
 
     private void withRide(UUID rideId, java.util.function.Consumer<Ride> send) {
@@ -105,7 +119,7 @@ public class Notifier {
     }
 
     private void send(List<DeviceToken> to, PushMessage m) {
-        PushMessage out = new PushMessage(properties.titlePrefix() + m.title(), m.body(), m.data(), m.urgent());
+        PushMessage out = m.silent() ? m : new PushMessage(properties.titlePrefix() + m.title(), m.body(), m.data(), m.urgent());
         for (DeviceToken t : to) {
             // An uninstalled app: stop trying that token
             if (sender.send(t.getToken(), out) == PushSender.Result.TOKEN_GONE) tokens.deleteByToken(t.getToken());

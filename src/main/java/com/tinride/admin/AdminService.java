@@ -1,7 +1,5 @@
 package com.tinride.admin;
 
-import com.tinride.auth.AuthSessionRepository;
-import com.tinride.auth.SessionEndReason;
 import com.tinride.common.ApiException;
 import com.tinride.photo.PhotoStorage;
 import com.tinride.ride.RideRepository;
@@ -35,19 +33,19 @@ public class AdminService {
     private final DriverProfileRepository drivers;
     private final UserRepository users;
     private final RideRepository rides;
-    private final AuthSessionRepository sessions;
+    private final org.springframework.context.ApplicationEventPublisher events;
     private final PhotoStorage photos;
     private final com.tinride.ride.FareService fareService;
     private final com.tinride.ride.FareSettingsRepository fareSettings;
     private final Clock clock;
 
-    public AdminService(DriverProfileRepository drivers, UserRepository users, RideRepository rides, AuthSessionRepository sessions,
+    public AdminService(DriverProfileRepository drivers, UserRepository users, RideRepository rides, org.springframework.context.ApplicationEventPublisher events,
                         PhotoStorage photos, com.tinride.ride.FareService fareService,
                         com.tinride.ride.FareSettingsRepository fareSettings, Clock clock) {
         this.drivers = drivers;
         this.users = users;
         this.rides = rides;
-        this.sessions = sessions;
+        this.events = events;
         this.photos = photos;
         this.fareService = fareService;
         this.fareSettings = fareSettings;
@@ -144,7 +142,10 @@ public class AdminService {
             r.getSkippedDrivers().add(d.getUserId());
             r.clearOffer();
         });
-        sessions.findByUserIdAndEndedAtIsNull(d.getUserId()).forEach(s -> s.end(SessionEndReason.ACCOUNT_STOPPED, now));
+        // Their tokens stop refreshing (stateless: access tokens expire within minutes); the phone hears at once by push
+        var user = d.getUser();
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        events.publishEvent(new com.tinride.auth.AuthEvents.AccountStopped(user.getId()));
     }
 
     @Transactional(readOnly = true)

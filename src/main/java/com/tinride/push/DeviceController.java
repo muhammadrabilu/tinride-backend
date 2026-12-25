@@ -51,7 +51,7 @@ public class DeviceController {
         } else {
             t.setUser(users.getReferenceById(userId));
         }
-        t.setSessionId(UUID.fromString(jwt.getClaimAsString(TokenService.SESSION_CLAIM)));
+        t.setDeviceId(jwt.getClaimAsString(TokenService.DEVICE_CLAIM));
         t.setPlatform(body.platform() == null ? null : body.platform().trim().toLowerCase());
         t.setRideUpdates(!Boolean.FALSE.equals(body.rideUpdates()));
         t.setUpdatedAt(clock.instant());

@@ -54,6 +54,20 @@ public class FirebasePushSender implements PushSender {
         throw new IOException("not JSON, base64 JSON, or an existing file");
     }
 
+    /** For the app only (it logs out): data on Android; a background push on iOS, nothing shown. */
+    private static Message silent(String token, PushMessage m) {
+        return Message.builder()
+                .setToken(token)
+                .putAllData(m.data())
+                .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH).build())
+                .setApnsConfig(ApnsConfig.builder()
+                        .putHeader("apns-push-type", "background")
+                        .putHeader("apns-priority", "5")
+                        .setAps(Aps.builder().setContentAvailable(true).build())
+                        .build())
+                .build();
+    }
+
     private static FirebaseMessaging start(String credentials) {
         try (InputStream in = new ByteArrayInputStream(credentialsJson(credentials))) {
             FirebaseOptions options = FirebaseOptions.builder().setCredentials(GoogleCredentials.fromStream(in)).build();
@@ -70,7 +84,7 @@ public class FirebasePushSender implements PushSender {
     @Override
     public Result send(String token, PushMessage m) {
         if (messaging == null) return Result.OFF;
-        Message message = Message.builder()
+        Message message = m.silent() ? silent(token, m) : Message.builder()
                 .setToken(token)
                 .putAllData(m.data())
                 .putData("title", m.title())

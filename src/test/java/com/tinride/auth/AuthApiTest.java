@@ -272,6 +272,7 @@ class AuthApiTest {
         assertThat(expired.message()).isEqualTo("This code has expired. Send a new code.");
     }
 
+    /** Stateless tokens: the access token is checked by signature and expiry, the refresh token at /auth/refresh. */
     @Test
     void refreshThenLogout() throws Exception {
         String phone = newPhone();
@@ -279,53 +280,64 @@ class AuthApiTest {
         String refresh = login.data().get("refreshToken").asString();
 
         clock.advance(Duration.ofMinutes(20));
-        assertThat(me(login.data().get("token").asString()).status()).isEqualTo(401);
+        assertThat(me(login.data().get("token").asString()).status()).as("access expired").isEqualTo(401);
         Reply renewed = postJson("/auth/refresh", Map.of("token", refresh));
         assertThat(renewed.status()).isEqualTo(200);
+        assertThat(renewed.data().has("refreshToken")).as("refresh tokens aren't extended").isFalse();
         String token = renewed.data().get("token").asString();
         assertThat(me(token).status()).isEqualTo(200);
 
         // An expired access token sent along with the refresh doesn't get in the way
         assertThat(postJson("/auth/refresh", Map.of("token", refresh), login.data().get("token").asString()).status())
                 .isEqualTo(200);
+        // One token type can't stand in for the other
+        assertThat(me(refresh).status()).as("a refresh token isn't an access token").isEqualTo(401);
+        assertThat(postJson("/auth/refresh", Map.of("token", token)).status()).as("nor the reverse").isEqualTo(401);
 
-        Reply out = postJson("/auth/logout", Map.of(), token);
-        assertThat(out.status()).isEqualTo(200);
-        assertThat(me(token).status()).isEqualTo(401);
+        assertThat(postJson("/auth/logout", Map.of(), token).status()).isEqualTo(200);
         Reply afterLogout = postJson("/auth/refresh", Map.of("token", refresh));
-        assertThat(afterLogout.status()).isEqualTo(401);
+        assertThat(afterLogout.status()).as("logout stops the refresh token").isEqualTo(401);
         assertThat(afterLogout.raw().getHeader(SessionReplacedException.HEADER)).isNull();
     }
 
     @Test
-    void loggingInOnAnotherPhoneEndsTheFirstWithTheReplacedHeader() throws Exception {
+    void aRefreshTokenEndsThirtyDaysAfterLogin() throws Exception {
+        String phone = newPhone();
+        String refresh = signedUpPassenger(phone, "d").data().get("refreshToken").asString();
+        clock.advance(Duration.ofDays(29));
+        assertThat(postJson("/auth/refresh", Map.of("token", refresh)).status()).isEqualTo(200);
+        // (expiry allows a minute of clock drift between servers)
+        clock.advance(Duration.ofDays(1).plusMinutes(5));
+        Reply expired = postJson("/auth/refresh", Map.of("token", refresh));
+        assertThat(expired.status()).isEqualTo(401);
+        assertThat(expired.message()).isEqualTo("Your session has ended. Log in again to continue.");
+    }
+
+    @Test
+    void loggingInOnAnotherPhoneRetiresTheFirstAtItsNextRefresh() throws Exception {
         String phone = newPhone();
         Reply first = signedUpPassenger(phone, "phone-1");
         clock.advance(Duration.ofMinutes(2));
         postJson("/auth/login", Map.of("phoneNumber", phone));
         Reply second = verify(phone, "phone-2");
 
-        Reply old = me(first.data().get("token").asString());
-        assertThat(old.status()).isEqualTo(401);
-        assertThat(old.raw().getHeader(SessionReplacedException.HEADER)).isEqualTo("1");
-        assertThat(old.message()).isEqualTo(SessionReplacedException.MESSAGE);
         Reply oldRefresh = postJson("/auth/refresh", Map.of("token", first.data().get("refreshToken").asString()));
         assertThat(oldRefresh.status()).isEqualTo(401);
         assertThat(oldRefresh.raw().getHeader(SessionReplacedException.HEADER)).isEqualTo("1");
+        assertThat(oldRefresh.message()).isEqualTo(SessionReplacedException.MESSAGE);
 
         assertThat(me(second.data().get("token").asString()).status()).isEqualTo(200);
+        assertThat(postJson("/auth/refresh", Map.of("token", second.data().get("refreshToken").asString())).status()).isEqualTo(200);
     }
 
     @Test
-    void loggingInAgainOnTheSamePhoneIsNotATakeover() throws Exception {
+    void loggingInAgainOnTheSamePhoneKeepsItsTokens() throws Exception {
         String phone = newPhone();
         Reply first = signedUpPassenger(phone, "phone-1");
         clock.advance(Duration.ofMinutes(2));
         postJson("/auth/login", Map.of("phoneNumber", phone));
         verify(phone, "phone-1");
-        Reply old = me(first.data().get("token").asString());
-        assertThat(old.status()).isEqualTo(401);
-        assertThat(old.raw().getHeader(SessionReplacedException.HEADER)).isNull();
+        assertThat(postJson("/auth/refresh", Map.of("token", first.data().get("refreshToken").asString())).status()).isEqualTo(200);
     }
 
     @Test

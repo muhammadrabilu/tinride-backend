@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,24 +32,24 @@ public class AuthService {
     private final UserRepository users;
     private final DriverProfileRepository drivers;
     private final ParkProfileRepository parks;
-    private final AuthSessionRepository sessions;
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final com.tinride.push.DeviceTokenRepository pushTokens;
     private final OtpService otp;
     private final TokenService tokens;
-    private final Hashing hashing;
     private final AuthProperties properties;
     private final PhotoStorage photos;
     private final Clock clock;
 
     public AuthService(UserRepository users, DriverProfileRepository drivers, ParkProfileRepository parks,
-                       AuthSessionRepository sessions, OtpService otp, TokenService tokens, Hashing hashing,
+                       org.springframework.context.ApplicationEventPublisher events, com.tinride.push.DeviceTokenRepository pushTokens, OtpService otp, TokenService tokens,
                        AuthProperties properties, PhotoStorage photos, Clock clock) {
         this.users = users;
         this.drivers = drivers;
         this.parks = parks;
-        this.sessions = sessions;
+        this.events = events;
+        this.pushTokens = pushTokens;
         this.otp = otp;
         this.tokens = tokens;
-        this.hashing = hashing;
         this.properties = properties;
         this.photos = photos;
         this.clock = clock;
@@ -111,34 +112,50 @@ public class AuthService {
                 "There's no Tin Ride account for this number. Sign up first."));
         user.setVerified(true);
 
-        Instant now = clock.instant();
-        String deviceId = request.deviceID() == null || request.deviceID().isBlank() ? null : request.deviceID().trim();
-        for (AuthSession old : sessions.findByUserIdAndEndedAtIsNull(user.getId())) {
-            boolean sameDevice = deviceId != null && deviceId.equals(old.getDeviceId());
-            old.end(sameDevice ? SessionEndReason.SUPERSEDED : SessionEndReason.REPLACED, now);
+        // One phone per account: a login on another phone retires the old phone's tokens (refused at its next
+        // refresh) and tells it at once by push. The same phone again changes nothing.
+        String deviceId = request.deviceID() == null || request.deviceID().isBlank()
+                ? "unknown-" + UUID.randomUUID() : request.deviceID().trim();
+        String previous = user.getActiveDeviceId();
+        if (previous != null && !previous.equals(deviceId)) {
+            user.setTokenVersion(user.getTokenVersion() + 1);
+            events.publishEvent(new AuthEvents.LoggedInElsewhere(user.getId(), previous));
         }
-        String refreshToken = tokens.newRefreshToken();
-        AuthSession session = sessions.save(new AuthSession(user, deviceId, hashing.hash(refreshToken), now,
-                now.plus(properties.refreshTokenTtl())));
-        return new AuthResponses.Tokens(tokens.accessToken(user, session), refreshToken, UserDto.of(user, photos.url(user.getProfileImageKey())));
+        user.setActiveDeviceId(deviceId);
+        users.saveAndFlush(user);
+        return new AuthResponses.Tokens(tokens.accessToken(user, deviceId), tokens.refreshToken(user, deviceId, clock.instant()),
+                UserDto.of(user, photos.url(user.getProfileImageKey())));
     }
 
-    /** A new access token for a refresh token whose session is still on. Refresh tokens don't rotate. */
+    /**
+     * A new access token for a valid refresh token: signature, type and its 30 days (never extended), then the account
+     * must still have this phone as its phone and the same token version. Refresh tokens don't rotate.
+     */
     @Transactional(readOnly = true)
     public AuthResponses.Tokens refresh(AuthRequests.Refresh request) {
-        AuthSession session = sessions.findByRefreshTokenHash(hashing.hash(request.token().trim()))
-                .orElseThrow(AuthService::sessionEnded);
-        if (session.getEndReason() == SessionEndReason.REPLACED) throw new SessionReplacedException();
-        if (!session.isActive(clock.instant())) throw sessionEnded();
-        return new AuthResponses.Tokens(tokens.accessToken(session.getUser(), session), null, null);
+        Jwt jwt = tokens.readRefresh(request.token().trim());
+        if (jwt == null) throw sessionEnded();
+        User user = users.findById(UUID.fromString(jwt.getSubject())).orElseThrow(AuthService::sessionEnded);
+        String device = jwt.getClaimAsString(TokenService.DEVICE_CLAIM);
+        // Logged out (no phone now): just ended. Another phone logged in since: say so (x-session-replaced)
+        if (user.getActiveDeviceId() == null) throw sessionEnded();
+        if (device == null || !device.equals(user.getActiveDeviceId())) throw new SessionReplacedException();
+        Number version = (Number) jwt.getClaims().get(TokenService.VERSION_CLAIM);
+        if (version == null || version.intValue() != user.getTokenVersion()) throw sessionEnded();
+        return new AuthResponses.Tokens(tokens.accessToken(user, device), null, null);
     }
 
-    /** Ends the session the token belongs to. */
+    /**
+     * Logout: the account's tokens stop refreshing (its access token expires within minutes) and this phone's push
+     * token goes. Only the account's current phone can do this, so logging out an old phone touches nothing else.
+     */
     @Transactional
-    public void logout(UUID sessionId) {
-        sessions.findById(sessionId)
-                .filter(s -> s.getEndedAt() == null)
-                .ifPresent(s -> s.end(SessionEndReason.LOGGED_OUT, clock.instant()));
+    public void logout(UUID userId, String deviceId) {
+        users.findById(userId).filter(u -> deviceId != null && deviceId.equals(u.getActiveDeviceId())).ifPresent(u -> {
+            u.setTokenVersion(u.getTokenVersion() + 1);
+            u.setActiveDeviceId(null);
+        });
+        pushTokens.deleteByUserIdAndDeviceId(userId, deviceId);
     }
 
     private void fillPassenger(User user, AuthRequests.Register r) {

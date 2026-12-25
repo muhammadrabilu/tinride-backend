@@ -13,6 +13,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -56,6 +57,16 @@ public class User {
      */
     @Column(nullable = false)
     private boolean verified;
+
+    /**
+     * Stateless tokens carry this; refresh refuses tokens with an older one. Bumped by a login on another phone,
+     * logout, and Tin HQ suspending or rejecting the account.
+     */
+    @ColumnDefault("0")
+    private int tokenVersion;
+
+    /** The phone that logged in last (the app's install ID): one phone per account, and the one pushes go to. */
+    private String activeDeviceId;
 
     @CreationTimestamp
     private Instant createdAt;
