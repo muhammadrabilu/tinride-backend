@@ -57,7 +57,7 @@ public class AuthService {
 
     /** Sends a code to an existing account, whatever its role: the apps open the home screen for the role it returns. */
     @Transactional
-    public long login(AuthRequests.Login request) {
+    public OtpService.Sent login(AuthRequests.Login request) {
         String phone = PhoneNumbers.normalize(request.phoneNumber());
         if (users.findByPhoneNumber(phone).isEmpty()) {
             throw new ApiException(HttpStatus.NOT_FOUND, "There's no Tin Ride account for this number. Sign up first.");
@@ -70,7 +70,7 @@ public class AuthService {
      * the same number is filled in again, so a sign-up that was given up on doesn't block the number.
      */
     @Transactional
-    public long register(AuthRequests.Register request) {
+    public OtpService.Sent register(AuthRequests.Register request) {
         UserRole role = request.role() == null || request.role().isBlank() ? roleFromFields(request)
                 : UserRole.from(request.role()).filter(r -> r != UserRole.ADMIN)
                         .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Choose passenger, driver or park."));

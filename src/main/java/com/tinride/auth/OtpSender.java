@@ -1,7 +1,8 @@
 package com.tinride.auth;
 
-/** Delivers a login code. The SMS/WhatsApp provider plugs in here. */
+/** Delivers a login code; [com.tinride.auth.otp.OtpRouter] picks the provider. */
 public interface OtpSender {
 
-    void send(String phoneNumber, String code, OtpChannel channel);
+    /** Sends [code] to [phoneNumber] (+234…); returns the channel it went by (SMS when WhatsApp couldn't deliver). */
+    OtpChannel send(String phoneNumber, String code, OtpChannel channel);
 }

@@ -113,8 +113,9 @@ public class TestSupport {
         private final Map<String, String> last = new ConcurrentHashMap<>();
 
         @Override
-        public void send(String phoneNumber, String code, OtpChannel channel) {
+        public OtpChannel send(String phoneNumber, String code, OtpChannel channel) {
             last.put(phoneNumber, code);
+            return channel;
         }
 
         public String lastFor(String phoneNumber) {

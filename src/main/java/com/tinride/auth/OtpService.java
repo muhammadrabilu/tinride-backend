@@ -33,8 +33,15 @@ public class OtpService {
         this.clock = clock;
     }
 
-    /** Sends a new code to [phoneNumber]; returns the milliseconds before another can be asked for. */
-    public long send(String phoneNumber, OtpChannel channel) {
+    /** A code on its way: [waitMillis] before another can be asked for; [sentBy] SMS when WhatsApp couldn't deliver. */
+    public record Sent(long waitMillis, OtpChannel sentBy) {
+    }
+
+    /**
+     * Sends a new code to [phoneNumber]. When no provider delivers it this throws, and the caller's transaction rolls
+     * back the saved code, so a failed send doesn't count against the limits.
+     */
+    public Sent send(String phoneNumber, OtpChannel channel) {
         Instant now = clock.instant();
         codes.findFirstByPhoneNumberOrderByCreatedAtDesc(phoneNumber).ifPresent(last -> {
             if (last.getCreatedAt().plus(properties.resendWait()).isAfter(now)) {
@@ -56,12 +63,13 @@ public class OtpService {
         String code = properties.devCode() != null ? properties.devCode() : "%06d".formatted(random.nextInt(1_000_000));
         codes.save(new OtpCode(phoneNumber, hashing.hash(phoneNumber + ":" + code), now, now.plus(properties.codeTtl()),
                 properties.maxAttempts()));
+        OtpChannel sentBy = channel;
         if (properties.devCode() != null) {
             log.info("Dev profile: no code sent to {}; log in with {}", phoneNumber, code);
         } else {
-            sender.send(phoneNumber, code, channel);
+            sentBy = sender.send(phoneNumber, code, channel);
         }
-        return properties.resendWait().toMillis();
+        return new Sent(properties.resendWait().toMillis(), sentBy);
     }
 
     /**

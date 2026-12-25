@@ -27,9 +27,11 @@ public class Notifier {
     private final PushSender sender;
     private final PushProperties properties;
     private final TransactionTemplate tx;
+    private final com.tinride.user.UserRepository users;
 
     public Notifier(RideRepository rides, DriverProfileRepository drivers, DeviceTokenRepository tokens, PushSender sender,
-                    PushProperties properties, TransactionTemplate tx) {
+                    PushProperties properties, TransactionTemplate tx, com.tinride.user.UserRepository users) {
+        this.users = users;
         this.rides = rides;
         this.drivers = drivers;
         this.tokens = tokens;
@@ -129,6 +131,23 @@ public class Notifier {
     public void accountStopped(com.tinride.auth.AuthEvents.AccountStopped e) {
         tx.executeWithoutResult(s -> send(tokens.findLive(e.userId()),
                 new PushMessage("", "", Map.of("type", "account_stopped"), false, true)));
+    }
+
+    // ---- HQ ----
+
+    /** Login codes stopped going through a provider (empty wallet, wrong key): every admin's phone hears at once. */
+    @org.springframework.context.event.EventListener
+    public void otpProviderNeedsAttention(com.tinride.auth.otp.OtpEvents.ProviderNeedsAttention e) {
+        String why = e.kind() == com.tinride.auth.otp.OtpDeliveryException.Kind.OUT_OF_FUNDS
+                ? "is out of funds. Top up the wallet." : "refused our settings. Check the API key and sender.";
+        PushMessage message = new PushMessage("Login codes need attention", capitalize(e.provider()) + " " + why,
+                Map.of("type", "otp_provider"), true);
+        tx.executeWithoutResult(s -> users.findByRole(com.tinride.user.UserRole.ADMIN)
+                .forEach(admin -> send(tokens.findLive(admin.getId()), message)));
+    }
+
+    private static String capitalize(String name) {
+        return name.isEmpty() ? name : Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
 
     // ---- Sending ----

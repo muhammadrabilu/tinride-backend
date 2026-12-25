@@ -22,14 +22,12 @@ public class AuthController {
 
     @PostMapping("/login")
     public ApiResponse<AuthResponses.CodeSent> login(@Valid @RequestBody AuthRequests.Login request) {
-        long wait = auth.login(request);
-        return ApiResponse.ok(sentMessage(request.channel()), new AuthResponses.CodeSent(wait));
+        return sent(request.channel(), auth.login(request));
     }
 
     @PostMapping("/register")
     public ApiResponse<AuthResponses.CodeSent> register(@Valid @RequestBody AuthRequests.Register request) {
-        long wait = auth.register(request);
-        return ApiResponse.ok(sentMessage(request.channel()), new AuthResponses.CodeSent(wait));
+        return sent(request.channel(), auth.register(request));
     }
 
     @PostMapping("/validate-otp")
@@ -48,7 +46,10 @@ public class AuthController {
         return ApiResponse.ok("You're logged out.", null);
     }
 
-    private static String sentMessage(String channel) {
-        return "We sent your code by " + OtpChannel.from(channel).label() + ".";
+    private static ApiResponse<AuthResponses.CodeSent> sent(String asked, OtpService.Sent sent) {
+        String message = sent.sentBy() == OtpChannel.from(asked)
+                ? "We sent your code by " + sent.sentBy().label() + "."
+                : "WhatsApp didn't work for this number, so we sent your code by " + sent.sentBy().label() + " instead.";
+        return ApiResponse.ok(message, new AuthResponses.CodeSent(sent.waitMillis(), sent.sentBy().name()));
     }
 }

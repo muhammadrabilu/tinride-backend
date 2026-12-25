@@ -9,8 +9,11 @@ public final class AuthResponses {
     private AuthResponses() {
     }
 
-    /** After a code is sent: [resentCount] is the milliseconds before another can be asked for. */
-    public record CodeSent(long resentCount) {
+    /**
+     * After a code is sent: [resentCount] is the milliseconds before another can be asked for; [sentBy] SMS or
+     * WHATSAPP, SMS when WhatsApp couldn't deliver.
+     */
+    public record CodeSent(long resentCount, String sentBy) {
     }
 
     /** After the code is entered (with user and refresh token), and after a refresh (token only). */
