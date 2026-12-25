@@ -82,6 +82,13 @@ test against a local stand-in for its API (like `SendchampProviderTest`). Then l
 until ours are approved: register the "TinRide" SMS sender ID (Transactional, takes 2+ weeks with the telcos) and a
 WhatsApp Business number, then set `SENDCHAMP_SMS_SENDER` / `SENDCHAMP_WHATSAPP_SENDER`. No code change.
 
+**Deleting an account** (`AccountDeletionService`; the stores require it): in the app (Settings → Delete my account) or
+on the web page `/delete-account` (put its link in the Play Console's data-safety form). It's at once and confirmed by
+a code. Only the basic personal data is erased: name, email, photo (file too), state and area, and the phone number,
+replaced by `deleted-<id>` so the number can sign up again as a new account. The row stays with `deleted_at` set, so
+rides, the driver or park profile and commission receipts are kept (shown as "Deleted user"). Refused during a ride,
+while a driver owes commission or has a payment waiting, and for admins.
+
 **Admin account:** admins can't sign up in the apps. Put a number in `ADMIN_PHONE` in `.env`; it becomes an admin
 account the next time the app starts, and logs in to the admin app with a code like everyone else.
 
