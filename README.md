@@ -76,6 +76,12 @@ phones, and to the public address (e.g. `https://api.tinride.com`) on the server
 - **Drivers are checked in person** at the office, then approved in the desktop admin app (Drivers): that records the
   vehicle and gives a Tin Ride ID (TR-JOS-00001). Until then they can't go online.
 
+**Push notifications** (ride requests for drivers, trip updates for passengers) go through Firebase: set
+`FIREBASE_CREDENTIALS` to the service-account key as base64 (`base64 -i key.json | tr -d '\n'`; a path to the JSON
+file, or the JSON itself, also work).
+Without it nothing is pushed and drivers only get requests while their app is open. Setup: `docs/notifications.md` in
+the app repo.
+
 API docs while it runs: http://localhost:8080/doc
 
 ## Deploy on a VM
@@ -127,6 +133,7 @@ docker compose run --rm -v "$PWD":/backup --entrypoint tar app czf /backup/photo
 | `JWT_SECRET` | Signs login tokens (required, 32+ characters). Changing it logs everyone out | — |
 | `ADMIN_PHONE` | Becomes an admin account at start-up | none |
 | `PUBLIC_BASE_URL` | How phones reach this server, for photo links | `http://localhost:8080` |
+| `FIREBASE_CREDENTIALS` | Firebase service-account key for push notifications: base64 (or JSON, or a file path) | none (no pushes) |
 | `GOOGLE_MAPS_API_KEY` | Google Maps Platform key for place search and routes | none (search and fares off) |
 | `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL` | How long a token works before a refresh, and how long a login lasts | `15m`, `30d` |
 
