@@ -43,11 +43,12 @@ public class DispatchService {
     private final FareService fares;
     private final ApplicationEventPublisher events;
     private final com.tinride.commission.CommissionService commission;
+    private final RideCancellationRepository cancellations;
     private final Clock clock;
 
     public DispatchService(RideRepository rides, DriverProfileRepository drivers, RideService rideService, RideViews views,
                            IdCards idCards, DriverPool pool, FareService fares, ApplicationEventPublisher events,
-                           com.tinride.commission.CommissionService commission, Clock clock) {
+                           com.tinride.commission.CommissionService commission, RideCancellationRepository cancellations, Clock clock) {
         this.rides = rides;
         this.drivers = drivers;
         this.rideService = rideService;
@@ -57,6 +58,7 @@ public class DispatchService {
         this.fares = fares;
         this.events = events;
         this.commission = commission;
+        this.cancellations = cancellations;
         this.clock = clock;
     }
 
@@ -274,7 +276,9 @@ public class DispatchService {
                 if (r.getStatus() != RideStatus.ACCEPTED && r.getStatus() != RideStatus.ARRIVED) {
                     throw new ApiException(HttpStatus.CONFLICT, "The trip has started, so it can't be cancelled. Use SOS if you need help.");
                 }
-                // The passenger isn't left stranded: the ride looks for another driver, not this one
+                // The passenger isn't left stranded: the ride looks for another driver, not this one. Kept in this
+                // driver's Trips as Cancelled (RideCancellation), whoever finishes it
+                cancellations.save(new RideCancellation(r.getId(), driverId, now));
                 r.setDriver(null);
                 r.setStatus(RideStatus.SEARCHING);
                 r.setAcceptedAt(null);

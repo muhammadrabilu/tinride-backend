@@ -37,6 +37,11 @@ public interface RideRepository extends JpaRepository<Ride, UUID> {
 
     List<Ride> findTop20ByDriverIdAndStatusOrderByCompletedAtDesc(UUID driverId, RideStatus status);
 
+    List<Ride> findByDriverIdAndStatusIn(UUID driverId, java.util.Collection<RideStatus> statuses);
+
+    List<Ride> findByPassengerIdAndStatusInOrderByCreatedAtDesc(UUID passengerId, java.util.Collection<RideStatus> statuses,
+                                                                org.springframework.data.domain.Pageable page);
+
     /** The passenger's recent drop-offs, newest first. */
     List<Ride> findTop20ByPassengerIdOrderByCreatedAtDesc(UUID passengerId);
 }
