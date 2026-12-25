@@ -105,6 +105,9 @@ phones, and to the public address (e.g. `https://api.tinride.com`) on the server
   with nobody in 3 minutes it's cancelled with a message. Contracts: `docs/api/rides.md` and `driver.md` in the app repo.
 - **Drivers are checked in person** at the office, then approved in the desktop admin app (Drivers): that records the
   vehicle and gives a Tin Ride ID (TR-JOS-00001). Until then they can't go online.
+- **Ratings** (`com.tinride.rating`): after a completed trip each side rates the other once, within 24 hours, and can't
+  change it. Each person's average (last 100) and count are kept on `users`; they show once someone has 3. Admin sees
+  a driver's last 20 and a "Low rating" badge (under 4.0 over 10 or more). Nothing happens automatically on a low one.
 
 **Push notifications** (ride requests for drivers, trip updates for passengers) go through Firebase: set
 `FIREBASE_CREDENTIALS` to the service-account key as base64 (`base64 -i key.json | tr -d '\n'`; a path to the JSON
