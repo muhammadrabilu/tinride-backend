@@ -57,13 +57,30 @@ values on the user: `token_version` (bumped by logout, a login on another phone,
 
 **In dev** the code is always **123456** and nothing is sent.
 
-**No SMS provider yet (prod):** codes are written to the log instead of being sent. To log in, read the code:
+**In prod** codes go by WhatsApp or SMS through Sendchamp; the server won't start without `SENDCHAMP_API_KEY`.
 
-```sh
-docker compose logs app | grep "Login code"
-```
+### Who sends login codes (`com.tinride.auth.otp`)
 
-Anyone who can read the log can log in as anyone, so add an SMS provider (an `OtpSender`) before real users.
+- Each company that delivers codes is an `OtpProvider`: its own class and settings, knowing nothing of the others.
+  Today: `sendchamp` and `log` (writes the code to the log; dev, staging and tests only, refused in prod).
+- `OtpRouter` is the one place that picks them, from `OTP_SMS` and `OTP_WHATSAPP` (comma-separated, tried in order,
+  e.g. `sendchamp,termii`). When no WhatsApp provider delivers, the code goes by SMS and the app is told (`sentBy`).
+- A provider sorts its failures for the router: retryable (try the next provider), rejected (the number was
+  refused: don't try others of that channel), out of funds or misconfigured (also pushes "Login codes need
+  attention" to admins' phones, at most hourly). If nothing delivers, the user sees "We couldn't send your code. Try
+  again in a minute." and the try doesn't count against their limits.
+- The routes are checked at start-up: a typo, a missing key or `log` in prod stops the server with the reason.
+- The log shows the number masked (`234803****567`) and the provider's reference, never the code.
+
+**Adding a provider** (e.g. Termii): a class implementing `OtpProvider` (`name()`, `channels()`, `missingSetting()`,
+`send()` that throws `OtpDeliveryException` with a kind), its `@ConfigurationProperties` under
+`tinride.otp.providers.<name>.*`, the settings in `application.properties`, `compose.yaml` and `.env.example`, and a
+test against a local stand-in for its API (like `SendchampProviderTest`). Then list it in `OTP_SMS` / `OTP_WHATSAPP`.
+
+**Sendchamp setup:** sign up, fund the wallet, copy the live key (Account Settings → API Key/Webhook) into
+`SENDCHAMP_API_KEY`. Codes go through its verification API with our own code, from the account's default sender
+until ours are approved: register the "TinRide" SMS sender ID (Transactional, takes 2+ weeks with the telcos) and a
+WhatsApp Business number, then set `SENDCHAMP_SMS_SENDER` / `SENDCHAMP_WHATSAPP_SENDER`. No code change.
 
 **Admin account:** admins can't sign up in the apps. Put a number in `ADMIN_PHONE` in `.env`; it becomes an admin
 account the next time the app starts, and logs in to the admin app with a code like everyone else.
@@ -142,6 +159,9 @@ docker compose run --rm -v "$PWD":/backup --entrypoint tar app czf /backup/photo
 | `FIREBASE_CREDENTIALS` | Firebase service-account key for push notifications: base64 (or JSON, or a file path) | none (no pushes) |
 | `TIN_BANK_NAME`, `TIN_BANK_ACCOUNT_NUMBER`, `TIN_BANK_ACCOUNT_NAME` | Where drivers pay commission: shown in the app and on bank-transfer receipts | empty |
 | `FILES_DIR` | Drivers' uploaded payment proofs (a Docker volume, `files`, in compose) | `data/files` |
+| `OTP_SMS`, `OTP_WHATSAPP` | Who sends login codes, in order (`sendchamp`, `log`) | `sendchamp` in prod, `log` otherwise |
+| `SENDCHAMP_API_KEY` | Sendchamp live key (required in prod) | none |
+| `SENDCHAMP_SMS_SENDER`, `SENDCHAMP_WHATSAPP_SENDER` | Our approved SMS sender ID and WhatsApp number | the account's default |
 | `GOOGLE_MAPS_API_KEY` | Google Maps Platform key for place search and routes | none (search and fares off) |
 | `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL` | How long a token works before a refresh, and how long a login lasts | `15m`, `30d` |
 
