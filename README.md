@@ -49,6 +49,12 @@ Sign up and login are by a code sent to the phone number (`POST /auth/register`,
 `/auth/refresh`, `/auth/logout`; the contract is `docs/api/auth.md` in the app repo). Every other endpoint needs the
 access token from `/auth/validate-otp` as `Authorization: Bearer <token>`.
 
+Tokens are stateless JWTs; the server keeps no sessions. The access token (15 minutes) is checked by its signature
+and expiry alone. The refresh token (30 days from login, never extended) is checked at `/auth/refresh` against two
+values on the user: `token_version` (bumped by logout, a login on another phone, suspension) and `active_device_id`
+(one phone per account). The old `auth_sessions` and `device_tokens` tables are no longer used and can be dropped
+(`DROP TABLE auth_sessions, device_tokens;`); push tokens are now in `push_tokens`.
+
 **In dev** the code is always **123456** and nothing is sent.
 
 **No SMS provider yet (prod):** codes are written to the log instead of being sent. To log in, read the code:
