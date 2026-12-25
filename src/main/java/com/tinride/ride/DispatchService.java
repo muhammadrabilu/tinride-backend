@@ -88,6 +88,12 @@ public class DispatchService {
         return summary(d, now);
     }
 
+    /** The driver deleted their account: offline at once, and an offer they hold goes to the next driver. */
+    @Transactional
+    public void takeOffline(UUID driverId) {
+        drivers.findById(driverId).ifPresent(d -> goOffline(d, clock.instant()));
+    }
+
     private void goOffline(DriverProfile d, Instant now) {
         if (!d.isOnline()) return;
         bankOnlineMinutes(d, now);

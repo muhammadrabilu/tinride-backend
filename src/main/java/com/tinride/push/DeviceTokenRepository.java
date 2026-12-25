@@ -27,4 +27,8 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, UUID> 
     @Modifying
     @Query("delete from DeviceToken t where t.token = ?1")
     int deleteByToken(String token);
+
+    List<DeviceToken> findByUserId(UUID userId);
+
+    int deleteByUserId(UUID userId);
 }

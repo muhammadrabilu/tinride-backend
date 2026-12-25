@@ -186,7 +186,7 @@ public class AdminService {
         numbers.put("ridesSearching", rides.countByStatus(RideStatus.SEARCHING));
         numbers.put("ridesUnderWay", rides.countByStatus(RideStatus.ACCEPTED) + rides.countByStatus(RideStatus.ARRIVED)
                 + rides.countByStatus(RideStatus.IN_PROGRESS));
-        numbers.put("passengers", users.countByRole(UserRole.PASSENGER));
+        numbers.put("passengers", users.countByRoleAndDeletedAtIsNull(UserRole.PASSENGER));
         numbers.put("paymentsToCheck", commission.pendingCount());
         numbers.put("driversFlagged", drivers.countByCommissionFlaggedTrue());
         return numbers;
@@ -198,13 +198,13 @@ public class AdminService {
 
     private AdminDtos.AdminDriver view(DriverProfile d) {
         var u = d.getUser();
-        return new AdminDtos.AdminDriver(u.getId().toString(), u.getName(), u.getPhoneNumber(), d.getStatus().name(), d.getStatusReason(),
+        return new AdminDtos.AdminDriver(u.getId().toString(), u.shownName(), u.shownPhone(), d.getStatus().name(), d.getStatusReason(),
                 u.getCreatedAt() == null ? null : u.getCreatedAt().toString(),
                 d.getDateOfBirth() == null ? null : d.getDateOfBirth().toString(), d.getGender(), d.getIdNumber(),
                 d.getApprovedAt() == null ? null : d.getApprovedAt().toString(),
                 d.getVehicleType() == null ? null : d.getVehicleType().name(), d.getVehicleModel(), d.getVehicleColor(),
                 d.getPlateNumber(), d.isOnline(), rides.countByDriverIdAndStatus(d.getUserId(), RideStatus.COMPLETED),
-                photos.url(u.getProfileImageKey()), commission.owed(d.getUserId()), d.isCommissionFlagged(), d.getFlagReason());
+                photos.url(u.getProfileImageKey()), commission.owed(d.getUserId()), d.isCommissionFlagged(), d.getFlagReason(), u.isDeleted());
     }
 
     private static DriverStatus status(String value) {

@@ -363,7 +363,7 @@ public class CommissionService {
         User u = p.getDriver();
         String idNumber = drivers.findById(u.getId()).map(DriverProfile::getIdNumber).orElse(null);
         boolean reversed = p.getReceiptNumber() != null && receipts.existsByReverses(p.getReceiptNumber());
-        return new CommissionDtos.AdminPayment(p.getId().toString(), u.getId().toString(), u.getName(), u.getPhoneNumber(), idNumber,
+        return new CommissionDtos.AdminPayment(p.getId().toString(), u.getId().toString(), u.shownName(), u.shownPhone(), idNumber,
                 p.getMethod().name(), p.getStatus().name(), p.getClaimedAmount(), p.getAmount(), owed(u.getId()),
                 p.getProofKey() == null ? null : links.link("/files/proofs/" + p.getId()), p.getProofType(),
                 p.getCreatedAt().toString(), p.getReviewedAt() == null ? null : p.getReviewedAt().toString(), p.getReviewedBy(),

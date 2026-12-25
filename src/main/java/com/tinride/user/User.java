@@ -68,6 +68,9 @@ public class User {
     /** The phone that logged in last (the app's install ID): one phone per account, and the one pushes go to. */
     private String activeDeviceId;
 
+    /** Set when the person deleted their account: their name, number, email and photo are gone (AccountDeletionService). */
+    private Instant deletedAt;
+
     @CreationTimestamp
     private Instant createdAt;
 
@@ -77,5 +80,19 @@ public class User {
     public User(String phoneNumber, UserRole role) {
         this.phoneNumber = phoneNumber;
         this.role = role;
+    }
+
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+
+    /** The name to show others: "Deleted user" once the account is deleted. */
+    public String shownName() {
+        return deletedAt != null ? "Deleted user" : name;
+    }
+
+    /** The number to show HQ; none once deleted. */
+    public String shownPhone() {
+        return deletedAt != null ? null : phoneNumber;
     }
 }

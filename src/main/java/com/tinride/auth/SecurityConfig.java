@@ -43,6 +43,8 @@ public class SecurityConfig {
 
     private static final String[] OPEN = {
             "/auth/login", "/auth/register", "/auth/validate-otp", "/auth/refresh",
+            // The web page for deleting an account without the app (Google Play asks for one)
+            "/delete-account", "/account/delete", "/account/delete/code",
             "/doc", "/media/**", "/files/**", "/v3/api-docs/**", "/swagger-ui/**", "/error",
     };
 

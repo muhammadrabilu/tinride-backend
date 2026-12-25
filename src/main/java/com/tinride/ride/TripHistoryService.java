@@ -90,7 +90,7 @@ public class TripHistoryService {
     private TripDtos.ActivityItem driverItem(Ride r, RideStatus status, Instant at) {
         Long amount = status == RideStatus.COMPLETED && r.getFinalFare() != null ? r.getFinalFare() - r.getCommission() : null;
         return new TripDtos.ActivityItem(r.getId().toString(), title(r), at.toEpochMilli(), r.getVehicle().name(), km(r), amount,
-                status.name(), shortName(r.getPassenger() == null ? null : r.getPassenger().getName()));
+                status.name(), passengerName(r.getPassenger()));
     }
 
     // ---- Passenger ----
@@ -111,7 +111,7 @@ public class TripHistoryService {
         String vehicle = null;
         String driver = null;
         if (r.getDriver() != null) {
-            driver = r.getDriver().getName();
+            driver = r.getDriver().shownName();
             DriverProfile d = drivers.findById(r.getDriver().getId()).orElse(null);
             if (d != null) {
                 vehicle = String.join(" · ", java.util.stream.Stream.of(d.getVehicleColor(), d.getVehicleModel(), d.getPlateNumber())
@@ -170,7 +170,7 @@ public class TripHistoryService {
     }
 
     private static String passengerName(User passenger) {
-        return passenger == null ? null : shortName(passenger.getName());
+        return passenger == null ? null : passenger.isDeleted() ? passenger.shownName() : shortName(passenger.getName());
     }
 
     private static ApiException notFound() {

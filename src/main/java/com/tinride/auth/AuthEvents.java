@@ -13,6 +13,10 @@ public final class AuthEvents {
     }
 
     /** Tin HQ suspended or rejected the account. */
+    /** The account was deleted: these phones (its push tokens, read before they were deleted) log out. */
+    public record AccountDeleted(UUID userId, java.util.List<String> pushTokens) {
+    }
+
     public record AccountStopped(UUID userId) {
     }
 }

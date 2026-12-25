@@ -133,6 +133,12 @@ public class Notifier {
                 new PushMessage("", "", Map.of("type", "account_stopped"), false, true)));
     }
 
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void accountDeleted(com.tinride.auth.AuthEvents.AccountDeleted e) {
+        PushMessage out = new PushMessage("", "", Map.of("type", "account_stopped"), false, true);
+        e.pushTokens().forEach(token -> sender.send(token, out));
+    }
+
     // ---- HQ ----
 
     /** Login codes stopped going through a provider (empty wallet, wrong key): every admin's phone hears at once. */
