@@ -10,7 +10,7 @@ Needs Docker (Docker Desktop on a Mac).
 ```sh
 cp .env.example .env        # then set DB_PASSWORD and JWT_SECRET (openssl rand -hex 32)
 docker compose up -d --build
-docker compose logs -f app  # wait for "Started TinrideApplication"
+docker compose logs -f tinride-api  # wait for "Started TinrideApplication"
 ```
 
 The API is on http://localhost:8080 (`APP_PORT` in `.env`), the database on `localhost:5432` for a client such as
@@ -148,29 +148,32 @@ The database listens on 127.0.0.1 only, so it can't be reached from outside the 
 
 ### Behind an nginx in Docker (staging.tinride.com)
 
-When the VM already runs another service with nginx in a container on 80 and 443, Tin Ride stays its own Compose
-project and nginx gets one more file for its name. The other site's files aren't changed.
+On the staging VM, Konfast's nginx (`konfast-nginx`) holds 80 and 443. Tin Ride stays its own Compose project; it
+joins Konfast's `konfast` network, and nginx serves `staging.tinride.com` from Tin Ride's own site file. Konfast's
+staging compose mounts `/srv/nginx-sites` into nginx and its template includes `*.conf` from there, so deploys keep it.
 
-1. Find nginx's network: `docker inspect <nginx container> -f '{{json .NetworkSettings.Networks}}'` (the key, e.g.
-   `konfast_default`).
-2. In this folder's `.env`, uncomment and set:
+1. In this folder's `.env`:
    ```sh
    COMPOSE_FILE=compose.yaml:compose.proxy.yaml
-   PROXY_NETWORK=konfast_default
+   PROXY_NETWORK=konfast
    SPRING_PROFILES_ACTIVE=dev        # staging: 123456 logs in, no codes sent
    PUBLIC_BASE_URL=https://staging.tinride.com
    ```
-   Then `docker compose up -d --build`. The API is no longer on port 8080 of the VM; nginx reaches it as
-   `tinride-api:8080`. Check: `docker exec <nginx container> wget -qO- http://tinride-api:8080/delete-account | head -3`.
-3. Copy `deploy/nginx/staging.tinride.com.conf` into the folder nginx reads its sites from (its `conf.d`, as mounted).
-   The first time, comment out the second `server { … }` (443), since its certificate doesn't exist yet, and reload:
-   `docker exec <nginx container> nginx -t && docker exec <nginx container> nginx -s reload`.
-4. Get the certificate the same way the other site's was made, for `-d staging.tinride.com` with the webroot
-   `/var/www/certbot`, e.g. `docker compose run --rm certbot certonly --webroot -w /var/www/certbot -d staging.tinride.com`
-   in the other service's folder. If its paths differ, change the file's `root` and `ssl_certificate` lines to match.
-5. Uncomment the 443 block, `nginx -t`, reload. Check from anywhere: `curl https://staging.tinride.com/delete-account`.
+   Then `docker compose up -d --build`. The API isn't on port 8080 of the VM any more. Check that nginx reaches it:
+   `docker exec konfast-nginx wget -qO- http://tinride-api:8080/delete-account | head -3`.
+2. Get the certificate first (nginx won't start with a site whose certificate is missing, and Konfast would stop with
+   it). Konfast's port-80 block doesn't answer for this name, so put only this file's first `server { … }` (port 80) in
+   `/srv/nginx-sites/staging.tinride.com.conf`, reload (`docker exec konfast-nginx nginx -t && docker exec
+   konfast-nginx nginx -s reload`), then:
+   ```sh
+   docker exec konfast-certbot certbot certonly --webroot -w /var/www/certbot -d staging.tinride.com \
+     --email you@example.com --agree-tos --no-eff-email
+   ```
+3. Copy the whole `deploy/nginx/staging.tinride.com.conf` there, `nginx -t`, reload. Check from anywhere:
+   `curl https://staging.tinride.com/delete-account`.
 
-If Tin Ride is stopped, nginx still starts and serves the other site; staging.tinride.com answers 502 until it's back.
+Konfast's certbot (`certbot renew`, every 12 h) renews this certificate with its own, and nginx reloads every 6 h.
+If Tin Ride is stopped, nginx still starts and Konfast keeps working; staging.tinride.com answers 502 until it's back.
 
 **Back up the database:**
 
