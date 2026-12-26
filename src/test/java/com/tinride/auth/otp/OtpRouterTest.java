@@ -126,6 +126,15 @@ class OtpRouterTest {
     }
 
     @Test
+    void anEmptySettingUsesTheLogOutsideProdAndSendchampInProd() {
+        LogOtpProvider log = new LogOtpProvider();
+        assertThat(router(List.of(log), "", "", "dev")).isNotNull();
+        Fake sendchamp = new Fake("sendchamp", OtpChannel.SMS, OtpChannel.WHATSAPP);
+        sendchamp.missing = "SENDCHAMP_API_KEY";
+        assertThatThrownBy(() -> router(List.of(log, sendchamp), "", "", "prod")).hasMessageContaining("uses sendchamp");
+    }
+
+    @Test
     void prodRefusesTheLogProvider() {
         LogOtpProvider log = new LogOtpProvider();
         assertThatThrownBy(() -> router(List.of(log), "log", "log", "prod")).hasMessageContaining("\"log\" in prod");

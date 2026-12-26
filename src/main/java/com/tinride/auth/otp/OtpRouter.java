@@ -50,7 +50,8 @@ public class OtpRouter implements OtpSender {
 
     private static List<OtpProvider> route(String setting, List<String> names, OtpChannel channel, Map<String, OtpProvider> byName,
                                            boolean prod) {
-        if (names.isEmpty()) throw new IllegalStateException(setting + " is empty: name who sends codes, e.g. sendchamp.");
+        // Compose passes an unset OTP_SMS as "", which beats the properties' default, so an empty setting means the default
+        if (names.isEmpty()) names = List.of(prod ? "sendchamp" : "log");
         List<OtpProvider> route = new ArrayList<>();
         for (String name : names) {
             OtpProvider p = byName.get(name);
