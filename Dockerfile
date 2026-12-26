@@ -10,7 +10,9 @@ RUN ./mvnw -B -q package -DskipTests && cp target/*.jar app.jar
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-RUN useradd --system --uid 1001 tinride && mkdir -p /app/data/photos && chown -R tinride /app/data
+# Every folder a volume mounts on (compose.yaml) must exist here, owned by tinride: Docker gives a new volume the
+# image folder's owner, and root's otherwise, which the app can't write to (payment proofs failed to start this way)
+RUN useradd --system --uid 1001 tinride && mkdir -p /app/data/photos /app/data/files && chown -R tinride /app/data
 COPY --from=build /app/app.jar app.jar
 USER tinride
 EXPOSE 8080
