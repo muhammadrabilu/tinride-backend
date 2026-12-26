@@ -18,7 +18,9 @@ services:
       timeout: 5s
       retries: 10
 
-  app:
+  # Not "app": on a network shared with another project (compose.proxy.yaml), Docker answers a service's name with
+  # every container of that name, so another project's nginx asking for its own "app" would also reach this one
+  tinride-api:
     build: .
     image: tinride-backend
     restart: unless-stopped
